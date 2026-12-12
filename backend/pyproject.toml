@@ -1,0 +1,89 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "verigraph"
+version = "1.0.0"
+description = "Self-healing, NLI-verified agentic Graph-RAG with a glass-box reasoning trace."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Arindham Srinivasan" }]
+dependencies = [
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.30",
+  "sse-starlette>=2.1",
+  "pydantic>=2.8",
+  "pydantic-settings>=2.4",
+  "httpx>=0.27",
+  "structlog>=24.1",
+  "numpy>=1.26",
+  "networkx>=3.3",
+  "rapidfuzz>=3.9",
+  "pypdf>=4.3",
+  "python-multipart>=0.0.9",
+  "langgraph>=1.0",
+  "langgraph-checkpoint-sqlite>=2.0",
+  "aiosqlite>=0.20",
+  "typer>=0.12",
+  "prometheus-client>=0.20",
+  "opentelemetry-api>=1.26",
+  "opentelemetry-sdk>=1.26",
+]
+
+[project.optional-dependencies]
+# Real dense embeddings + the DeBERTa NLI cross-encoder (CPU is fine; ~1.2 GB with torch).
+ml = ["sentence-transformers>=3.0"]
+# External stores for the enterprise profile.
+neo4j = ["neo4j>=5.20"]
+qdrant = ["qdrant-client>=1.10"]
+# OTLP export to Phoenix / Jaeger / Tempo.
+otlp = ["opentelemetry-exporter-otlp-proto-http>=1.26"]
+# PII detection with Microsoft Presidio on top of the built-in regex layer.
+presidio = ["presidio-analyzer>=2.2"]
+dev = [
+  "pytest>=8.2",
+  "pytest-asyncio>=0.23",
+  "pytest-cov>=5.0",
+  "ruff>=0.6",
+  "mypy>=1.11",
+]
+
+[project.scripts]
+verigraph = "verigraph.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/verigraph"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "ASYNC", "RUF"]
+ignore = ["E501", "RUF001", "RUF002", "RUF003", "B008"]
+
+[tool.mypy]
+python_version = "3.11"
+packages = ["verigraph"]
+mypy_path = "src"
+ignore_missing_imports = true
+warn_unused_ignores = true
+check_untyped_defs = true
+no_implicit_optional = true
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+markers = [
+  "ml: needs sentence-transformers and model weights",
+  "integration: needs external services (Neo4j, Qdrant, provider keys)",
+]
+filterwarnings = ["ignore::DeprecationWarning"]
+
+[tool.ruff.lint.per-file-ignores]
+# small, one-off file reads at startup/eval time; not on the request path
+"src/verigraph/evals/runner.py" = ["ASYNC240"]
+"src/verigraph/ingestion/pipeline.py" = ["ASYNC240"]
