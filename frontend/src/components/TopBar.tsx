@@ -8,9 +8,9 @@ import { AspectGlyph } from "./AspectGlyph";
 import { ThemeToggle } from "./ThemeToggle";
 
 const LINKS = [
-  { href: "/", label: "Console" },
-  { href: "/evals", label: "Inspection" },
-  { href: "/corpus", label: "Corpus" },
+  { href: "/", label: "Console", short: "Console" },
+  { href: "/evals", label: "Inspection", short: "Inspect" },
+  { href: "/corpus", label: "Documents", short: "Docs" },
 ];
 
 export function TopBar({ headcode, machine }: { headcode?: string; machine?: string }) {
@@ -20,13 +20,16 @@ export function TopBar({ headcode, machine }: { headcode?: string; machine?: str
     <header className="bar">
       <Link href="/" className="wordmark" aria-label="VeriGraph home">
         <AspectGlyph verdict="entailed" size={24} />
-        VeriGraph
+        <span className="wordmark__name">VeriGraph</span>
         <small>proof before answer</small>
       </Link>
       <nav className="nav" aria-label="Primary">
         {LINKS.map((l) => (
-          <Link key={l.href} href={l.href} aria-current={path === l.href ? "page" : undefined}>
-            {l.label}
+          <Link key={l.href} href={l.href} aria-current={path === l.href ? "page" : undefined} aria-label={l.label}>
+            <span className="long">{l.label}</span>
+            <span className="short" aria-hidden="true">
+              {l.short}
+            </span>
           </Link>
         ))}
       </nav>

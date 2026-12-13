@@ -113,3 +113,18 @@ async def test_rewrite_is_streamed_and_absent_without_history(platform: Platform
         QueryRequest(question="Who designed Raft?", use_cache=False), "public"
     )
     assert solo.asked == "" and solo.rewrite_method == ""
+
+
+def test_questions_about_a_subject_keep_it() -> None:
+    q = "Where does Orbitline store invoices, and who designed it?"
+    a = "Orbitline stores invoices in Postgres and publishes payment events to NATS."
+    qm = [m(q, "Orbitline")]
+    am = [m(a, "Orbitline"), m(a, "Postgres"), m(a, "NATS")]
+    out = rule_rewrite("How many times does it retry failed payments?", q, qm, a, am)
+    assert out == "How many times does Orbitline retry failed payments?"
+    q2 = "How does Raft elect a leader?"
+    a2 = "Raft elects a leader with randomized timeouts; etcd and Consul rely on it."
+    assert (
+        rule_rewrite("Who designed it?", q2, [m(q2, "Raft")], a2, [m(a2, "Raft"), m(a2, "etcd")])
+        == "Who designed Raft?"
+    )

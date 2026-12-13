@@ -1,14 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
+import Link from "next/link";
+import { Fragment, useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import staticGraph from "@/data/graph.json";
 import replays from "@/data/replays.json";
-import { API_URL, fetchGraph, ready, streamQuery } from "@/lib/api";
+import { API_URL, ApiError, fetchGraph, ready, streamQuery } from "@/lib/api";
 import { EvidenceContext, ProofRenderer, toProgram } from "@/lib/openui";
 import { initialRun, runReducer, STAGES, stageState, totalMs } from "@/lib/run";
-import type { Evidence, GraphData, LLMCall, Mode, RunEvent } from "@/lib/types";
+import { answerText, appendTurn, type Turn, useThreads } from "@/lib/threads";
+import type { AnswerStatus, Evidence, GraphData, LLMCall, Mode, RunEvent } from "@/lib/types";
+import { activeWorkspace, forgetWorkspace, type Scope, setWorkspace, useWorkspace } from "@/lib/workspace";
 import { ASK_EVENT } from "./AboutPanel";
 import { MimicPanel, type PanelState } from "./MimicPanel";
+import { Register } from "./Register";
 import { TopBar } from "./TopBar";
 import { TrainGraph } from "./TrainGraph";
 
@@ -40,6 +44,40 @@ function routesUsed(calls: LLMCall[]) {
   return [...seen.values()];
 }
 
+function statusPlate(status: AnswerStatus | undefined, small = false) {
+  const cls = small ? " plate--small" : "";
+  if (status === "proven") return <span className={`plate plate--clear${cls}`}>Route set</span>;
+  if (status === "partial") return <span className={`plate plate--caution${cls}`}>Route set · partial</span>;
+  if (status === "refused") return <span className={`plate plate--danger${cls}`}>No route</span>;
+  if (status === "unverified") return <span className={`plate${cls}`}>Unverified baseline</span>;
+  return null;
+}
+
+const HISTORY_TURNS = 4; // earlier turns a follow-up is resolved against (the API caps it too)
+
+/** An earlier question of this conversation, folded: its question, verdict and proven answer. */
+function TurnEntry({ turn, onSelect, disabled }: { turn: Turn; onSelect: () => void; disabled: boolean }) {
+  const a = turn.answer;
+  const body = a.status === "refused" ? a.refusal_reason || "Nothing in the sources could be proven, so nothing was said." : answerText(a);
+  return (
+    <button type="button" className="turn" onClick={onSelect} disabled={disabled} aria-label={`Show the proof for: ${turn.asked}`}>
+      <span className="turn__head">
+        <span className="berth berth--small" aria-hidden="true">
+          {a.headcode}
+        </span>
+        {statusPlate(a.status, true)}
+        {turn.scope === "mine" ? <span className="plate plate--quiet plate--small">My documents</span> : null}
+        <span className="turn__more mono" aria-hidden="true">
+          proof ↗
+        </span>
+      </span>
+      <span className="turn__q">{turn.asked}</span>
+      {turn.asked !== turn.question ? <span className="turn__readas mono">read as “{turn.question}”</span> : null}
+      <span className="turn__a">{body}</span>
+    </button>
+  );
+}
+
 function fmtUsd(n: number) {
   return n === 0 ? "$0.00" : n < 0.01 ? `$${n.toFixed(5)}` : `$${n.toFixed(3)}`;
 }
@@ -60,6 +98,31 @@ export function Console() {
   const abort = useRef<AbortController | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const sheetTop = useRef<HTMLDivElement>(null);
+  const fullRef = useRef<HTMLElement>(null);
+
+  // conversations: the open one, and which of its turns is shown in full (null = the live run)
+  const threads = useThreads();
+  const ws = useWorkspace();
+  const wsKey = activeWorkspace(ws);
+  const [threadId, setThreadId] = useState<string | null>(null);
+  const [shownTurn, setShownTurn] = useState<string | null>(null);
+  const [registerOpen, setRegisterOpen] = useState(false);
+  const thread = threads.find((t) => t.id === threadId) ?? null;
+  const pending = useRef<{ threadId: string | null; asked: string; mode: Mode; chaos: boolean; scope: Scope } | null>(null);
+
+  const reveal = () => requestAnimationFrame(() => fullRef.current?.scrollIntoView({ block: "start" }));
+
+  /** Every run event goes through here; the final answer is written to the conversation. */
+  const onEvent = useCallback((ev: RunEvent) => {
+    dispatch({ kind: "event", ev });
+    if (ev.type === "final" && pending.current) {
+      const p = pending.current;
+      pending.current = null;
+      const r = appendTurn(p.threadId, { asked: p.asked, question: ev.answer.question, mode: p.mode, chaos: p.chaos, scope: p.scope, answer: ev.answer });
+      setThreadId(r.threadId);
+      setShownTurn(r.turnId);
+    }
+  }, []);
 
   useEffect(() => {
     // keep the composer sized to its text, including text set by a starter
@@ -95,6 +158,18 @@ export function Console() {
     };
   }, []);
 
+  // the live graph of whatever questions are answered from: the demo corpus or the workspace
+  useEffect(() => {
+    if (backend !== "live") return;
+    const ctl = new AbortController();
+    fetchGraph(ctl.signal, wsKey)
+      .then(setGraph)
+      .catch((e) => {
+        if (e instanceof ApiError && e.code === "workspace_gone") forgetWorkspace();
+      });
+    return () => ctl.abort();
+  }, [backend, wsKey]);
+
   const playReplay = useCallback(async (r: Replay) => {
     abort.current?.abort();
     const ctl = new AbortController();
@@ -107,38 +182,89 @@ export function Console() {
       await new Promise((res) => setTimeout(res, Math.max(0, (at - last) * REPLAY_SPEED)));
       if (ctl.signal.aborted) return;
       last = at;
-      dispatch({ kind: "event", ev: event });
+      onEvent(event);
     }
-  }, []);
+  }, [onEvent]);
 
   const ask = useCallback(
-    async (q: string, opts?: { chaos?: boolean; mode?: Mode }) => {
+    async (q: string, opts?: { chaos?: boolean; mode?: Mode; fresh?: boolean }) => {
       const question = q.trim();
       if (question.length < 3) return;
       const useChaos = opts?.chaos ?? chaos;
       const useMode = opts?.mode ?? mode;
+      const within = opts?.fresh ? null : thread;
+      if (opts?.fresh) setThreadId(null);
+      setShownTurn(null);
+      abort.current?.abort();
+      pending.current = { threadId: within?.id ?? null, asked: question, mode: useMode, chaos: useChaos && useMode === "verigraph", scope: ws.scope };
       if (backend !== "live") {
         const r = (replays as Replay[]).find((x) => x.question === question && x.chaos === (useChaos && useMode === "verigraph"));
-        if (r) return playReplay(r);
+        if (r) {
+          reveal();
+          return playReplay(r);
+        }
+        pending.current = null;
         dispatch({ kind: "start", question, mode: useMode });
         dispatch({ kind: "fail", message: "The live API is asleep, and there's no recording of this question. Try one of the four route requests, or come back in a minute." });
         return;
       }
-      abort.current?.abort();
       const ctl = new AbortController();
       abort.current = ctl;
       setReplaying(false);
       dispatch({ kind: "start", question, mode: useMode });
-      sheetTop.current?.scrollIntoView({ block: "start" });
+      reveal();
+      // a follow-up carries the last few turns; the API resolves "it", "they", "what about X?"
+      const history = (within?.turns ?? []).slice(-HISTORY_TURNS).map((t) => ({ question: t.question, answer: answerText(t.answer).slice(0, 1500) }));
       try {
-        await streamQuery({ question, mode: useMode, chaos: useChaos && useMode === "verigraph", use_cache: !useChaos }, (ev) => dispatch({ kind: "event", ev }), ctl.signal);
+        await streamQuery({ question, mode: useMode, chaos: useChaos && useMode === "verigraph", use_cache: !useChaos, history }, onEvent, ctl.signal, activeWorkspace(ws));
       } catch (e) {
         if (ctl.signal.aborted) return;
+        pending.current = null;
+        if (e instanceof ApiError && e.code === "workspace_gone") {
+          forgetWorkspace();
+          dispatch({
+            kind: "fail",
+            message: "Your private workspace has expired (it is kept for a day, or until the free server restarts). Questions go to the demo corpus again; upload your documents once more on the Documents page.",
+          });
+          return;
+        }
         dispatch({ kind: "fail", message: e instanceof Error ? e.message : "The run failed." });
       }
     },
-    [backend, chaos, mode, playReplay],
+    [backend, chaos, mode, playReplay, thread, ws, onEvent],
   );
+
+  const newConversation = useCallback(() => {
+    abort.current?.abort();
+    pending.current = null;
+    setReplaying(false);
+    setThreadId(null);
+    setShownTurn(null);
+    dispatch({ kind: "reset" });
+    setText("");
+    input.current?.focus();
+  }, []);
+
+  const openThread = (id: string) => {
+    const t = threads.find((x) => x.id === id);
+    if (!t) return;
+    abort.current?.abort();
+    pending.current = null;
+    setReplaying(false);
+    setThreadId(id);
+    const last = t.turns[t.turns.length - 1];
+    setShownTurn(last?.id ?? null);
+    if (last) dispatch({ kind: "load", answer: last.answer });
+    else dispatch({ kind: "reset" });
+    reveal();
+  };
+
+  const showTurn = (t: Turn) => {
+    setShownTurn(t.id);
+    setReplaying(false);
+    dispatch({ kind: "load", answer: t.answer });
+    reveal();
+  };
 
   // "Try asking" in the info panel, or /?ask=… from another page
   const pendingAsk = useRef<string | null>(null);
@@ -151,7 +277,7 @@ export function Console() {
     const onAsk = (e: Event) => {
       const q2 = (e as CustomEvent<string>).detail;
       setText(q2);
-      ask(q2);
+      ask(q2, { fresh: true });
     };
     addEventListener(ASK_EVENT, onAsk);
     return () => removeEventListener(ASK_EVENT, onAsk);
@@ -161,12 +287,13 @@ export function Console() {
       const q = pendingAsk.current;
       pendingAsk.current = null;
       setText(q);
-      ask(q);
+      ask(q, { fresh: true });
     }
   }, [backend, ask]);
 
   const stop = () => {
     abort.current?.abort();
+    pending.current = null;
     dispatch({ kind: "fail", message: "Stopped." });
   };
 
@@ -212,24 +339,120 @@ export function Console() {
           ? "waiting for the local API"
           : "waking the API";
 
-  const statusPlate = (() => {
-    if (run.phase === "running") return <span className="plate plate--caution">Proving</span>;
-    if (run.phase === "error") return <span className="plate plate--danger">Halted</span>;
-    const s = run.answer?.status;
-    if (s === "proven") return <span className="plate plate--clear">Route set</span>;
-    if (s === "partial") return <span className="plate plate--caution">Route set · partial</span>;
-    if (s === "refused") return <span className="plate plate--danger">No route</span>;
-    if (s === "unverified") return <span className="plate">Unverified baseline</span>;
-    return null;
-  })();
+
+
+  const showingLive = run.phase !== "idle" && !(thread?.turns ?? []).some((t) => t.id === shownTurn);
+  const fullView = (
+      <article className="proof" ref={fullRef} aria-live="polite" aria-busy={run.phase === "running"}>
+        <div className="proof-head">
+          {run.phase === "running" ? <span className="plate plate--caution">Proving</span> : run.phase === "error" ? <span className="plate plate--danger">Halted</span> : statusPlate(run.answer?.status)}
+          <span className="plate plate--quiet">{MODES.find((m) => m.id === run.mode)?.label}</span>
+          {replaying ? <span className="plate plate--quiet">Replay of a recorded run · 1/{REPLAY_SPEED} speed</span> : null}
+          {run.cached ? <span className="plate plate--quiet">Semantic cache</span> : null}
+          {run.heals > 0 ? <span className="plate plate--caution">Re-routed ×{run.heals}</span> : null}
+          {run.phase === "done" && struckClaims.length > 0 ? (
+            <a
+              className="plate plate--danger"
+              href="#struck"
+              onClick={(e) => {
+                e.preventDefault();
+                document.querySelector('.claim[data-status="struck"]')?.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+              }}
+            >
+              {struckClaims.length} struck ↓
+            </a>
+          ) : null}
+          {run.guards.map((g, i) => (
+            <span key={i} className="plate plate--danger" title={g.detail}>
+              {g.kind === "injection" ? "Injection quarantined" : "PII redacted"}
+            </span>
+          ))}
+        </div>
+        <h1 className="question" data-long={(run.asked || run.question).length > 56 ? "" : undefined}>
+          {run.asked || run.question}
+        </h1>
+        {run.asked && run.asked !== run.question ? (
+          <p className="readas">
+            <span className="plate plate--quiet plate--small">Follow-up</span>
+            <span>
+              read as <q>{run.question}</q>
+            </span>
+            <span className="mono readas__how" title="How the follow-up was resolved against this conversation">
+              {run.rewriteMethod === "rules" ? "resolved from the graph" : run.rewriteMethod ? `resolved by ${run.rewriteMethod.split("/").pop()}` : ""}
+            </span>
+          </p>
+        ) : null}
+        <p className="telemetry mono">
+          {verified ? <span>{`${proven} of ${run.claims.filter((c) => c.status !== "draft").length || run.claims.length} claims proven`}</span> : <span>{`${run.claims.length} claims, none checked`}</span>}
+          {run.subqueries.length ? <span>{`${run.subqueries.filter((s) => s.purpose === "plan").length} sub-queries`}</span> : null}
+          <span>{`${Math.round(run.answer?.latency_ms ?? totalMs(run))} ms${run.cached ? " from cache" : ""}`}</span>
+          {run.answer ? <span>{`${(run.answer.cost.prompt_tokens + run.answer.cost.completion_tokens).toLocaleString("en-IN")} tokens${run.answer.cost.estimated ? " est." : ""}`}</span> : null}
+          {run.answer ? (
+            <span>
+              {run.answer.cost.unpriced_calls
+                ? `no list price · ₹${(run.answer.cost.usd_billed * 88).toFixed(2)} billed`
+                : `${fmtUsd(run.answer.cost.usd_list_price)} list · ₹${(run.answer.cost.usd_billed * 88).toFixed(2)} billed`}
+            </span>
+          ) : null}
+        </p>
+        {run.answer && run.answer.llm_calls.length > 0 ? (
+          <p className="telemetry mono routes" aria-label="Models used per stage">
+            {routesUsed(run.answer.llm_calls).map((r) => (
+              <span key={r.stage} title={r.fellBack ? `fell back from ${r.fellBack}` : undefined}>
+                {`${r.stage} → ${r.model}${r.fellBack ? " (failover)" : ""}`}
+              </span>
+            ))}
+          </p>
+        ) : null}
+        <EvidenceContext.Provider value={evidence}>
+          <ProofRenderer program={program} streaming={run.phase === "running"} />
+        </EvidenceContext.Provider>
+        {run.phase === "running" && run.claims.length === 0 ? (
+          <p className="mono" style={{ color: "var(--muted)", marginTop: 16 }}>
+            {stageState(run, "retrieve") === "running" ? "Walking the graph…" : stageState(run, "plan") === "running" ? "Planning sub-queries…" : "Drafting…"}
+          </p>
+        ) : null}
+        {run.error ? (
+          <div className="refusal" role="alert" style={{ marginTop: 16 }}>
+            <h2>Run halted</h2>
+            <p>{run.error}</p>
+            {run.error !== "Stopped." ? (
+              <button type="button" className="btn" style={{ marginTop: 12 }} onClick={() => ask(run.asked || run.question)}>
+                Try again
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+      </article>
+  );
 
   return (
     <>
       <TopBar headcode={run.headcode} machine={machine} />
       <main id="main" className="console">
         <section className="sheet" aria-label="Proof sheet">
+          <div className="convo-bar">
+            <button type="button" className="btn btn--ghost convo-bar__history" onClick={() => setRegisterOpen(true)} aria-haspopup="dialog">
+              <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M2.5 3.5h11M2.5 8h11M2.5 12.5h7" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+              </svg>
+              History
+              {threads.length ? <span className="count mono">{threads.length}</span> : null}
+            </button>
+            <span className="convo-bar__title" title={thread?.title}>
+              {thread ? thread.title : run.phase === "idle" ? "New conversation" : run.asked || run.question}
+            </span>
+            {thread || run.phase !== "idle" ? (
+              <button type="button" className="btn btn--ghost" onClick={newConversation} title="Start a new conversation">
+                <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                  <path d="M7 1.5v11M1.5 7h11" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+                </svg>
+                New
+              </button>
+            ) : null}
+          </div>
           <div className="sheet__scroll" ref={sheetTop}>
-            {run.phase === "idle" ? (
+            {run.phase === "idle" && !(thread && thread.turns.length) ? (
               <div className="empty">
                 {backend === "waking" || backend === "checking" ? <Wake backend={backend} /> : null}
                 {backend === "offline" ? (
@@ -253,78 +476,30 @@ export function Console() {
                     </li>
                   ))}
                 </ul>
+                <p className="empty__docs">
+                  {ws.id && ws.docs > 0 ? (
+                    <>
+                      Your {ws.docs === 1 ? "document is" : `${ws.docs} documents are`} in your private workspace.{" "}
+                      {ws.scope === "mine" ? "Questions are answered from it now." : <button type="button" className="linklike" onClick={() => setWorkspace({ scope: "mine" })}>Answer from my documents</button>}
+                    </>
+                  ) : (
+                    <>
+                      Have your own documents? <Link href="/corpus#yours">Add them</Link> and ask about them here. They stay private to this browser.
+                    </>
+                  )}
+                </p>
               </div>
             ) : (
-              <article aria-live="polite" aria-busy={run.phase === "running"}>
-                <div className="proof-head">
-                  {statusPlate}
-                  <span className="plate plate--quiet">{MODES.find((m) => m.id === run.mode)?.label}</span>
-                  {replaying ? <span className="plate plate--quiet">Replay of a recorded run · 1/{REPLAY_SPEED} speed</span> : null}
-                  {run.cached ? <span className="plate plate--quiet">Semantic cache</span> : null}
-                  {run.heals > 0 ? <span className="plate plate--caution">Re-routed ×{run.heals}</span> : null}
-                  {run.phase === "done" && struckClaims.length > 0 ? (
-                    <a
-                      className="plate plate--danger"
-                      href="#struck"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        document.querySelector('.claim[data-status="struck"]')?.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-                      }}
-                    >
-                      {struckClaims.length} struck ↓
-                    </a>
-                  ) : null}
-                  {run.guards.map((g, i) => (
-                    <span key={i} className="plate plate--danger" title={g.detail}>
-                      {g.kind === "injection" ? "Injection quarantined" : "PII redacted"}
-                    </span>
-                  ))}
-                </div>
-                <h1 className="question" data-long={run.question.length > 56 ? "" : undefined}>
-                  {run.question}
-                </h1>
-                <p className="telemetry mono">
-                  {verified ? <span>{`${proven} of ${run.claims.filter((c) => c.status !== "draft").length || run.claims.length} claims proven`}</span> : <span>{`${run.claims.length} claims, none checked`}</span>}
-                  {run.subqueries.length ? <span>{`${run.subqueries.filter((s) => s.purpose === "plan").length} sub-queries`}</span> : null}
-                  <span>{`${Math.round(run.answer?.latency_ms ?? totalMs(run))} ms${run.cached ? " from cache" : ""}`}</span>
-                  {run.answer ? <span>{`${(run.answer.cost.prompt_tokens + run.answer.cost.completion_tokens).toLocaleString("en-IN")} tokens${run.answer.cost.estimated ? " est." : ""}`}</span> : null}
-                  {run.answer ? (
-                    <span>
-                      {run.answer.cost.unpriced_calls
-                        ? `no list price · ₹${(run.answer.cost.usd_billed * 88).toFixed(2)} billed`
-                        : `${fmtUsd(run.answer.cost.usd_list_price)} list · ₹${(run.answer.cost.usd_billed * 88).toFixed(2)} billed`}
-                    </span>
-                  ) : null}
-                </p>
-                {run.answer && run.answer.llm_calls.length > 0 ? (
-                  <p className="telemetry mono routes" aria-label="Models used per stage">
-                    {routesUsed(run.answer.llm_calls).map((r) => (
-                      <span key={r.stage} title={r.fellBack ? `fell back from ${r.fellBack}` : undefined}>
-                        {`${r.stage} → ${r.model}${r.fellBack ? " (failover)" : ""}`}
-                      </span>
-                    ))}
-                  </p>
-                ) : null}
-                <EvidenceContext.Provider value={evidence}>
-                  <ProofRenderer program={program} streaming={run.phase === "running"} />
-                </EvidenceContext.Provider>
-                {run.phase === "running" && run.claims.length === 0 ? (
-                  <p className="mono" style={{ color: "var(--muted)", marginTop: 16 }}>
-                    {stageState(run, "retrieve") === "running" ? "Walking the graph…" : stageState(run, "plan") === "running" ? "Planning sub-queries…" : "Drafting…"}
-                  </p>
-                ) : null}
-                {run.error ? (
-                  <div className="refusal" role="alert" style={{ marginTop: 16 }}>
-                    <h2>Run halted</h2>
-                    <p>{run.error}</p>
-                    {run.error !== "Stopped." ? (
-                      <button type="button" className="btn" style={{ marginTop: 12 }} onClick={() => ask(run.question)}>
-                        Try again
-                      </button>
-                    ) : null}
-                  </div>
-                ) : null}
-              </article>
+              <div className="thread">
+                {(thread?.turns ?? []).map((t) =>
+                  t.id === shownTurn ? (
+                    <Fragment key={t.id}>{fullView}</Fragment>
+                  ) : (
+                    <TurnEntry key={t.id} turn={t} disabled={run.phase === "running"} onSelect={() => showTurn(t)} />
+                  ),
+                )}
+                {showingLive ? fullView : null}
+              </div>
             )}
           </div>
           <form
@@ -343,7 +518,7 @@ export function Console() {
                 ref={input}
                 rows={1}
                 value={text}
-                placeholder="Ask a multi-hop question…"
+                placeholder={thread ? "Ask a follow-up, or start a new conversation…" : "Ask a multi-hop question…"}
                 maxLength={600}
                 onChange={(e) => setText(e.target.value)}
                 onKeyDown={(e) => {
@@ -371,6 +546,29 @@ export function Console() {
                   </button>
                 ))}
               </div>
+              {ws.id ? (
+                <div className="seg" role="group" aria-label="Answer from">
+                  <button type="button" aria-pressed={ws.scope === "demo"} title="The thirteen demo documents" aria-label="Demo corpus" onClick={() => setWorkspace({ scope: "demo" })}>
+                    <span className="long">Demo corpus</span>
+                    <span className="short" aria-hidden="true">
+                      Demo
+                    </span>
+                  </button>
+                  <button type="button" aria-pressed={ws.scope === "mine"} title="Your private workspace" aria-label={`My documents (${ws.docs})`} onClick={() => setWorkspace({ scope: "mine" })}>
+                    <span className="long">My documents{ws.docs ? ` · ${ws.docs}` : ""}</span>
+                    <span className="short" aria-hidden="true">
+                      Mine{ws.docs ? ` · ${ws.docs}` : ""}
+                    </span>
+                  </button>
+                </div>
+              ) : (
+                <Link href="/corpus#yours" className="add-docs" aria-label="Add your documents">
+                  <span className="long">+ Add your documents</span>
+                  <span className="short" aria-hidden="true">
+                    + Your docs
+                  </span>
+                </Link>
+              )}
               <label className="lever" title="Turns one true sentence of the first draft into a plausible false one, to show the verifier catching it">
                 <input type="checkbox" checked={chaos} disabled={mode !== "verigraph"} onChange={(e) => setChaos(e.target.checked)} />
                 Inject a false claim
@@ -401,6 +599,7 @@ export function Console() {
           <TrainGraph segments={run.segments} total={totalMs(run)} headcode={run.headcode} cached={run.cached} />
         </section>
       </main>
+      <Register open={registerOpen} onClose={() => setRegisterOpen(false)} threads={threads} activeId={thread?.id ?? null} onOpen={openThread} onNew={newConversation} />
       <p className="sr-only">API: {API_URL}</p>
     </>
   );

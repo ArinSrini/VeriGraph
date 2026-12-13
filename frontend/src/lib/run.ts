@@ -15,7 +15,9 @@ export interface Segment {
 export interface RunState {
   phase: "idle" | "running" | "done" | "error";
   headcode: string;
-  question: string;
+  question: string; // what is being answered (a follow-up's standalone rewrite)
+  asked: string; // what was typed, when the rewrite changed it
+  rewriteMethod: string;
   mode: Mode;
   machine: Record<string, string>;
   subqueries: SubQuery[];
@@ -35,6 +37,8 @@ export const initialRun: RunState = {
   phase: "idle",
   headcode: "",
   question: "",
+  asked: "",
+  rewriteMethod: "",
   mode: "verigraph",
   machine: {},
   subqueries: [],
@@ -56,10 +60,38 @@ const addUnique = <T,>(xs: T[], ys: T[], key: (x: T) => string = (x) => String(x
 };
 const edgeKey = (e: PathEdge) => `${e.source}>${e.target}`;
 
-export type RunAction = { kind: "start"; question: string; mode: Mode } | { kind: "event"; ev: RunEvent } | { kind: "fail"; message: string } | { kind: "reset" };
+export type RunAction =
+  | { kind: "start"; question: string; mode: Mode }
+  | { kind: "event"; ev: RunEvent }
+  | { kind: "fail"; message: string }
+  | { kind: "reset" }
+  | { kind: "load"; answer: Answer };
+
+/** A finished answer as a run: for showing an earlier turn of a conversation again. */
+function fromAnswer(ans: Answer): RunState {
+  return {
+    ...initialRun,
+    phase: "done",
+    headcode: ans.headcode,
+    question: ans.question,
+    asked: ans.asked ?? "",
+    rewriteMethod: ans.rewrite_method ?? "",
+    mode: ans.mode,
+    machine: ans.machine,
+    subqueries: ans.subqueries,
+    claims: ans.claims,
+    explored: ans.explored_nodes,
+    linked: ans.path_nodes.slice(0, 1),
+    segments: ans.timings.map((t) => ({ stage: t.stage as Stage, attempt: t.attempt, detail: t.detail, start: t.start_ms, end: t.end_ms, status: t.status === "failed" ? "failed" : "ok" })),
+    heals: ans.attempts,
+    answer: ans,
+    cached: ans.cached,
+  };
+}
 
 export function runReducer(s: RunState, a: RunAction): RunState {
   if (a.kind === "reset") return initialRun;
+  if (a.kind === "load") return fromAnswer(a.answer);
   if (a.kind === "start") return { ...initialRun, phase: "running", question: a.question, mode: a.mode };
   if (a.kind === "fail") return { ...s, phase: "error", error: a.message, segments: s.segments.map((x) => (x.end === null ? { ...x, status: "failed" } : x)) };
   const ev = a.ev;
@@ -103,6 +135,8 @@ export function runReducer(s: RunState, a: RunAction): RunState {
       return { ...s, guards: [...s.guards, { kind: ev.kind, detail: ev.detail }] };
     case "cache":
       return { ...s, cached: ev.hit };
+    case "rewrite":
+      return { ...s, asked: ev.asked, question: ev.question, rewriteMethod: ev.method };
     case "final": {
       const ans = ev.answer;
       // a cache hit streams no stages: show the timings recorded when the answer was first proven
@@ -118,6 +152,9 @@ export function runReducer(s: RunState, a: RunAction): RunState {
         headcode: ans.headcode,
         machine: ans.machine,
         cached: ans.cached,
+        question: ans.question,
+        asked: ans.asked ?? s.asked,
+        rewriteMethod: ans.rewrite_method ?? s.rewriteMethod,
         segments,
         explored: s.explored.length ? s.explored : ans.explored_nodes,
         linked: s.linked.length ? s.linked : ans.path_nodes.slice(0, 1),

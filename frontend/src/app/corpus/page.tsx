@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { TopBar } from "@/components/TopBar";
+import { Uploads } from "@/components/Uploads";
 import bundled from "@/data/corpus.json";
 import { API_URL, getJSON } from "@/lib/api";
 
@@ -22,12 +23,13 @@ const REASON: Record<string, string> = {
 
 export default function CorpusPage() {
   const [data, setData] = useState<Corpus>(bundled as Corpus);
-  const [live, setLive] = useState(false);
+  const [api, setApi] = useState<"checking" | "live" | "down">("checking");
+  const live = api === "live";
   useEffect(() => {
     const ctl = new AbortController();
     getJSON<Corpus>("/v1/corpus", ctl.signal)
-      .then((d) => (setData(d), setLive(true)))
-      .catch(() => undefined);
+      .then((d) => (setData(d), setApi("live")))
+      .catch(() => !ctl.signal.aborted && setApi("down"));
     return () => ctl.abort();
   }, []);
   const s = data.stats;
@@ -37,11 +39,18 @@ export default function CorpusPage() {
     <>
       <TopBar />
       <main id="main" className="page">
-        <h1>Corpus</h1>
+        <h1>Documents</h1>
         <p className="lede">
-          What the interlocking knows. Thirteen original documents on distributed systems, chunked by section, scrubbed for PII, turned into a
-          knowledge graph and indexed twice (dense and BM25). Re-ingesting the same bytes is a no-op; an edited document replaces its old chunks and
-          graph edges.
+          What the interlocking knows: your own documents, privately, and a demo corpus of thirteen original documents on distributed systems. Every
+          document is chunked by section, scrubbed for PII, turned into a knowledge graph and indexed twice (dense and BM25).
+        </p>
+
+        <Uploads api={api} />
+
+        <h2 className="section-break">The demo corpus</h2>
+        <p style={{ color: "var(--text-soft)", marginTop: 0, maxWidth: "72ch" }}>
+          Written for this demo, so answers can be checked against a source nobody else controls. Re-ingesting the same bytes is a no-op; an edited
+          document replaces its old chunks and graph edges.
         </p>
         <div className="rail" style={{ marginBottom: 28 }}>
           <span className={`plate ${live ? "plate--clear" : "plate--quiet"}`}>{live ? "Live from the API" : "Bundled snapshot"}</span>
@@ -128,14 +137,20 @@ export default function CorpusPage() {
           </table>
         </div>
 
-        <h2>Add your own</h2>
+        <h2>For developers</h2>
         <p style={{ color: "var(--text-soft)", marginTop: 0, maxWidth: "72ch" }}>
-          Writes need an API key, which maps to a tenant: your documents never mix with the public demo.
+          The page above uses the same public API. A workspace id works as a private, temporary tenant; an API key maps to a permanent one, with no
+          upload limits, on your own deployment.
         </p>
         <pre className="mono" style={{ padding: 18, overflowX: "auto", background: "var(--paper)", border: "1px solid var(--line)", borderRadius: "var(--radius-l)", lineHeight: 1.6 }}>
-          {`curl -X POST ${API_URL}/v1/ingest \\
-  -H "X-API-Key: $VG_KEY" \\
-  -F "file=@runbook.md"`}
+          {`# open a private workspace, upload, ask
+WS=$(curl -s -X POST ${API_URL}/v1/workspaces | jq -r .workspace_id)
+curl -X POST ${API_URL}/v1/ingest -H "X-Workspace: $WS" -F "file=@runbook.md"
+curl -X POST ${API_URL}/v1/query -H "X-Workspace: $WS" \\
+  -H "content-type: application/json" -d '{"question": "Who owns the payments runbook?"}'
+
+# your own deployment: a permanent tenant per API key (VG_API_KEYS="key:tenant")
+curl -X POST ${API_URL}/v1/ingest -H "X-API-Key: $VG_KEY" -F "file=@runbook.md"`}
         </pre>
       </main>
     </>

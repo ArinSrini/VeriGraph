@@ -98,6 +98,20 @@ export function AboutPanel({ open, onClose }: { open: boolean; onClose: () => vo
               <span>Every sentence shows its verdict and score. Hover a citation like c_719b62 to read the exact passage behind it.</span>
             </li>
             <li>
+              <b>Follow up, or start over</b>
+              <span>
+                Ask a follow-up like <i>and who designed it?</i> and VeriGraph reads it in context, showing the full question it answered. Every
+                conversation is kept under <i>History</i>; <i>New</i> starts a fresh one.
+              </span>
+            </li>
+            <li>
+              <b>Bring your own documents</b>
+              <span>
+                On <Link href="/corpus#yours">Documents</Link>, drop in Markdown, text or PDF files. They go into a private workspace only your browser
+                can reach, and the console can answer from them with the same proof.
+              </span>
+            </li>
+            <li>
               <b>Try to break it</b>
               <span>
                 Switch on <i>Inject a false claim</i> to plant a plausible lie in the draft and watch the verifier strike it, or ask something the
@@ -209,10 +223,15 @@ export function AboutPanel({ open, onClose }: { open: boolean; onClose: () => vo
               </dd>
             </div>
             <div>
-              <dt>Corpus</dt>
+              <dt>Documents</dt>
               <dd>
-                The <Link href="/corpus">13 documents</Link> it knows, and how it merged names like “Raft consensus algorithm” into “Raft”.
+                The <Link href="/corpus">13 demo documents</Link> it knows, how it merged names like “Raft consensus algorithm” into “Raft”, and where to
+                add your own. Your uploads are deleted a day after last use.
               </dd>
+            </div>
+            <div>
+              <dt>History</dt>
+              <dd>Conversations are saved in this browser only, never on the server. Rename, delete or clear them from the History panel.</dd>
             </div>
             <div>
               <dt>Waking up</dt>

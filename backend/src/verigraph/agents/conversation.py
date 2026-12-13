@@ -8,9 +8,10 @@ Two resolvers, one contract:
 
 * a model, through the router's ``rewriter`` stage, when a cloud or local model is configured;
 * rules over the knowledge graph otherwise (and as the model's fallback). The rules link the
-  previous turn's entities and pick the antecedent: in the answer sentence that best matches the
-  previous question, the new entity nearest the question's own words ("etcd uses the Raft
-  consensus algorithm" → "it" = Raft); or the subject of a "what is X?" or "who …X?" question.
+  previous turn's entities and pick the antecedent. After a "which/what …?" question, which asks
+  for a new thing, it is the new entity nearest the question's own words in the answer sentence
+  that best matches it ("etcd uses the Raft consensus algorithm" → "it" = Raft). After "what is
+  X?", "where/how/who … X?", it is X, the subject.
   "he"/"she" prefer people, "it" prefers things (soft: entity types come from extraction).
 
 A question that names its own entities is left alone ("Who designed Raft and when was it
@@ -60,6 +61,9 @@ _DEFINE = re.compile(
 
 
 _WHO = re.compile(r"^\s*who(?:m|se)?\b", re.IGNORECASE)
+# "which X …?" / "what replaced …?" ask for a new thing: "it" then points at the answer.
+# "where/how/when/why/who/does …?" ask about their subject: "it" points back at the subject.
+_ASKS_FOR_THING = re.compile(r"^\s*(?:which|what)\b", re.IGNORECASE)
 _PERSONAL = {"he", "him", "his", "she", "her"}
 _THING = {"it", "its", "that one", "this one"}
 _STOP = set(
@@ -196,9 +200,8 @@ def antecedent(
 ) -> str:
     """What the pronoun most likely points at, as written in the previous turn."""
     pronoun = pronoun.casefold()
-    if q_mentions and (
-        _DEFINE.match(prev_question) or (_WHO.match(prev_question) and pronoun in _THING)
-    ):
+    about_subject = _DEFINE.match(prev_question) or not _ASKS_FOR_THING.match(prev_question)
+    if q_mentions and about_subject and pronoun not in _PERSONAL:
         return q_mentions[0][3]
     asked_about = {x[2] for x in q_mentions}
     keys = _key_words(prev_question, q_mentions)

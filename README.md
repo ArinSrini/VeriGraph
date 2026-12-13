@@ -91,6 +91,25 @@ flowchart LR
 - **Relevance gate.** True sentences that don't answer the question are struck as *off route*, and
   a question that names something the graph has never heard of is refused.
 
+## Conversations and your own documents
+
+**Follow-ups.** The console keeps conversations, with *History* (the train register) and *New*.
+A follow-up like "and who designed it?" or "what about Consul?" is rewritten into a standalone
+question before retrieval ("Who designed Raft?"), so the relevance gate, retrieval and the verifier
+all work on a complete question, and the sheet shows what was answered ("read as …"). The
+rewrite comes from the `rewriter` model stage when a key is set, and from rules over the
+knowledge graph otherwise: after "which/what …?" the pronoun points at the entity the answer
+introduced, after "where/how/who … X?" it points back at X. The browser holds the history and
+sends the last four turns; the API keeps no conversation state, so follow-ups work on any
+replica and on a free host that has slept.
+
+**Your documents.** *Documents → Your documents* takes Markdown, text and PDF files (or pasted
+text) into a private workspace and answers from them with the same proof. A workspace is an
+ordinary tenant opened on first upload: a snapshot copy of the demo corpus (switchable off) plus
+up to 10 uploads. The browser holds a random 128-bit id; the server stores only its hash. Uploads
+are stored after PII redaction, limited per document, per workspace and per hour, and deleted a
+day after last use. With an API key, the same endpoints write to a permanent tenant instead.
+
 ## Task-based model routing
 
 No single model is best at every step, so each LangGraph stage has its own model chain, tried in
@@ -104,6 +123,7 @@ failover.
 | Planner, Healer | decompose a multi-hop question; rewrite a struck claim into a query | OpenRouter `deepseek/deepseek-v4-flash:free` → Groq `openai/gpt-oss-120b` → Gemini `gemini-3.8-flash` | reasoning-heavy, low volume |
 | Extractor | triplets as JSON at ingest | Groq `qwen/qwen3.8-27b` → Groq `openai/gpt-oss-20b` → Gemini `gemini-3.5-flash-lite` | high volume, structured output |
 | Synthesizer | cited claims on the live path | Groq `openai/gpt-oss-120b` → Gemini `gemini-3.8-flash` → OpenRouter `deepseek-v4-flash:free` | latency |
+| Rewriter | follow-up → standalone question | Groq `openai/gpt-oss-20b` → Gemini `gemini-3.5-flash-lite` → OpenRouter `deepseek-v4-flash:free` | short, on every follow-up |
 | Verifier | NLI entailment | local `cross-encoder/nli-deberta-v3-small` | no API, no rate limit, deterministic |
 | everything (`VG_MODE=local`) | | Ollama `qwen3.8:27b` (~18 GB Q4_K_M) | offline, private |
 
@@ -123,13 +143,14 @@ for models with a verified list price; the rest say "no list price".
 | Idempotent ingestion | content-hashed documents and chunks; an edited document replaces its old chunks *and* graph edges; extraction cached per chunk hash | [`ingestion/pipeline.py`](backend/src/verigraph/ingestion/pipeline.py) |
 | Entity resolution | union-find over normalised names, stated aliases ("KRaft (Kafka Raft)"), acronyms, fuzzy and embedding matches; every merge records its rule; "Raft" ≠ "KRaft" by test | [`ingestion/resolver.py`](backend/src/verigraph/ingestion/resolver.py) |
 | Guardrails | regex PII/secret redaction (incl. Aadhaar, PAN, Luhn-checked cards) on questions *and* documents before any model sees them; retrieved prompt injections are quarantined, never obeyed (one is planted in the corpus) | [`guardrails/pii.py`](backend/src/verigraph/guardrails/pii.py) |
-| Multi-tenancy & auth | API keys map to tenants (constant-time compare); separate KB per tenant; anonymous callers get the read-only demo tenant | [`api/security.py`](backend/src/verigraph/api/security.py) |
+| Multi-tenancy & auth | API keys map to tenants (constant-time compare); separate KB per tenant; anonymous callers get the read-only demo tenant, or a private workspace they hold the id of (hashed server-side, TTL + LRU, quotas, upload budget) | [`api/security.py`](backend/src/verigraph/api/security.py), [`stores/workspaces.py`](backend/src/verigraph/stores/workspaces.py) |
+| Conversations | stateless follow-ups: client-held history, model or graph-rule rewrite to a standalone question, shown in the trace | [`agents/conversation.py`](backend/src/verigraph/agents/conversation.py) |
 | Rate limiting | token bucket per principal, `429` + `Retry-After`, RFC 9457 problem+json errors | [`api/app.py`](backend/src/verigraph/api/app.py) |
 | Durable runs | LangGraph checkpointer (in-memory or SQLite) keyed by run id | [`platform.py`](backend/src/verigraph/platform.py) |
 | Observability | OpenTelemetry spans per stage (OTLP → Arize Phoenix), Prometheus `/metrics`, structured JSON logs with request ids, and every run's own timings streamed to the UI | [`telemetry/tracing.py`](backend/src/verigraph/telemetry/tracing.py) |
 | FinOps | tokens per stage, list price vs billed (free tiers bill ₹0), semantic-cache hit rate | [`platform.py`](backend/src/verigraph/platform.py) |
 | Swappable stores | NetworkX ↔ Neo4j, memory ↔ Qdrant behind one async protocol each | [`stores/`](backend/src/verigraph/stores) |
-| CI | ruff, mypy, 47 tests (~2 s), eval SLA gate, frontend lint + types + build, image build | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) |
+| CI | ruff, mypy, 62 tests (~2 s), eval SLA gate, frontend lint + types + build, image build | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) |
 
 ## Quickstart
 
@@ -176,9 +197,12 @@ meanwhile plays recorded runs of the four example questions, labelled as replays
 
 | Method | Path | |
 |---|---|---|
-| `POST` | `/v1/query/stream` | Server-Sent Events: `run`, `stage`, `plan`, `retrieval`, `draft`, `verdict`, `heal`, `llm`, `guard`, `final` |
+| `POST` | `/v1/query/stream` | Server-Sent Events: `run`, `rewrite`, `stage`, `plan`, `retrieval`, `draft`, `verdict`, `heal`, `llm`, `guard`, `final`. Optional `history: [{question, answer}]` for follow-ups |
 | `POST` | `/v1/query` | the same run, returned as one `Answer` |
-| `POST` | `/v1/ingest` | JSON `DocumentIn` or multipart file (`.md`, `.txt`, `.pdf`); needs `X-API-Key` |
+| `POST` | `/v1/workspaces` | open a private workspace; send its id back as `X-Workspace` |
+| `GET` `PATCH` `DELETE` | `/v1/workspace` | its uploads, limits and expiry; `{"include_demo": false}`; delete it |
+| `POST` | `/v1/ingest` | JSON `DocumentIn` or multipart file (`.md`, `.txt`, `.pdf`); needs `X-Workspace` or `X-API-Key` |
+| `DELETE` | `/v1/documents/{id}` | remove a document (a workspace may remove only its own uploads) |
 | `GET` | `/v1/graph`, `/v1/graph/entity/{id}` | the tenant's knowledge graph |
 | `GET` | `/v1/corpus` | documents and entity-resolution merges |
 | `GET` | `/v1/status` | machine, provider breaker states, corpus and cache stats |
@@ -216,8 +240,11 @@ docs/      architecture notes, ADRs, screenshots
 
 - The keyless profile's synthesizer is extractive; it is a strong faithfulness baseline but it
   can't phrase an answer. Generative quality needs a provider key.
-- The rate limiter and semantic cache are in-process (right for one free replica); the interfaces
-  are the seams for Redis when scaled out.
+- The rate limiter, semantic cache and workspace store are in-process and on local disk (right
+  for one free replica, and the reason uploads vanish when a free host restarts); the interfaces
+  are the seams for Redis and object storage when scaled out.
+- Rule-based follow-up resolution handles pronouns and "what about X?", not every ellipsis; a
+  wrong reading is shown ("read as …") rather than hidden, and a model key does better.
 - The Neo4j and Qdrant adapters implement the same protocols as the defaults but aren't exercised
   in CI, which has no service containers yet.
 - The Docker images are built in CI; they were not run in the environment this was developed in.

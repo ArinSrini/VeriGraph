@@ -68,7 +68,9 @@ export interface Answer {
   run_id: string;
   headcode: string;
   tenant: string;
-  question: string;
+  question: string; // what was answered: a follow-up's standalone rewrite
+  asked?: string; // what was typed, when it differs
+  rewrite_method?: string;
   mode: Mode;
   status: AnswerStatus;
   claims: Claim[];
@@ -131,6 +133,7 @@ export type RunEvent =
   | { type: "llm"; call: LLMCall }
   | { type: "guard"; kind: "pii" | "injection"; detail: string; redactions?: string[]; chunks?: string[] }
   | { type: "cache"; hit: boolean }
+  | { type: "rewrite"; asked: string; question: string; method: string; t: number }
   | { type: "final"; answer: Answer }
   | { type: "error"; code: string; message: string };
 
@@ -154,4 +157,36 @@ export interface EvalReport {
     }
   >;
   cases: { id: string; mode: string; status: string; claims: number; entailed: number; ms: number; fact_recall?: number; context_recall?: number; refused?: boolean }[];
+}
+
+export interface DocumentInfo {
+  id: string;
+  title: string;
+  source: string;
+  sha256: string;
+  n_chunks: number;
+  n_entities: number;
+  ingested_at?: string;
+  metadata?: Record<string, string>;
+}
+
+export interface WorkspaceInfo {
+  include_demo: boolean;
+  documents: DocumentInfo[];
+  used: { documents: number; chars: number };
+  limits: { documents: number; chars: number; doc_chars: number; bytes: number; uploads_per_hour: number };
+  ttl_hours: number;
+  expires_at: string;
+  corpus: Record<string, string | number>;
+}
+
+export interface IngestReport {
+  doc_id: string;
+  title: string;
+  skipped: boolean;
+  chunks: number;
+  entities: number;
+  relations: number;
+  extractor: string;
+  ms: number;
 }
