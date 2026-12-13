@@ -1,0 +1,60 @@
+# One command, whole platform:
+#   make up               API (ML profile) + web
+#   make run-local        + Ollama, fully offline-capable generative mode
+#   make up-enterprise    + Neo4j and Qdrant as the graph and vector stores
+name: verigraph
+
+services:
+  api:
+    build: { context: ./backend, args: { PROFILE: ml } }
+    environment:
+      VG_MODE: ${VG_MODE:-offline}
+      VG_GROQ_API_KEY: ${VG_GROQ_API_KEY:-}
+      VG_GEMINI_API_KEY: ${VG_GEMINI_API_KEY:-}
+      VG_OLLAMA_BASE_URL: http://ollama:11434/v1
+      VG_GRAPH_STORE: ${VG_GRAPH_STORE:-networkx}
+      VG_VECTOR_STORE: ${VG_VECTOR_STORE:-memory}
+      VG_NEO4J_URI: bolt://neo4j:7687
+      VG_NEO4J_PASSWORD: ${VG_NEO4J_PASSWORD:-verigraph-dev}
+      VG_QDRANT_URL: http://qdrant:6333
+      VG_API_KEYS: ${VG_API_KEYS:-}
+      VG_CORS_ORIGINS: http://localhost:3000
+      VG_CHECKPOINTER: sqlite
+      VG_CHECKPOINT_PATH: /tmp/verigraph/checkpoints.sqlite
+    ports: ["8000:8000"]
+    restart: unless-stopped
+
+  web:
+    build: { context: ./frontend, args: { NEXT_PUBLIC_API_URL: "http://localhost:8000" } }
+    ports: ["3000:3000"]
+    depends_on: [api]
+
+  ollama:
+    image: ollama/ollama:latest
+    profiles: [local]
+    volumes: ["ollama:/root/.ollama"]
+    ports: ["11434:11434"]
+
+  neo4j:
+    image: neo4j:5-community
+    profiles: [enterprise]
+    environment:
+      NEO4J_AUTH: neo4j/${VG_NEO4J_PASSWORD:-verigraph-dev}
+    ports: ["7474:7474", "7687:7687"]
+    volumes: ["neo4j:/data"]
+
+  qdrant:
+    image: qdrant/qdrant:latest
+    profiles: [enterprise]
+    ports: ["6333:6333"]
+    volumes: ["qdrant:/qdrant/storage"]
+
+  phoenix:
+    image: arizephoenix/phoenix:latest
+    profiles: [observability]
+    ports: ["6006:6006"]
+
+volumes:
+  ollama: {}
+  neo4j: {}
+  qdrant: {}
