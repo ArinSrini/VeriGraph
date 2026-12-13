@@ -496,7 +496,14 @@ kbd {
   align-items: start;
   padding: 16px 0 15px;
   border-bottom: 1px solid var(--line);
-  animation: claim-in 360ms var(--ease-out) both;
+  /* backwards, not both: a fill that outlives the animation keeps a stacking context on every
+     row, and the next row would paint over an open evidence card */
+  animation: claim-in 360ms var(--ease-out) backwards;
+}
+/* the row whose evidence card is open sits above the rows after it */
+.claim:has(.evidence-pop) {
+  position: relative;
+  z-index: 2;
 }
 @keyframes claim-in {
   from {
