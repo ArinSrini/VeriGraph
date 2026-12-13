@@ -1,0 +1,7 @@
+{
+  "faithfulness": 0.95,
+  "fact_recall": 0.85,
+  "refusal_acc": 0.9,
+  "chaos_catch": 0.9,
+  "max_p95_ms": 5000
+}
