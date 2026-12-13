@@ -160,7 +160,7 @@ for models with a verified list price; the rest say "no list price".
 | Observability | OpenTelemetry spans per stage (OTLP → Arize Phoenix), Prometheus `/metrics`, structured JSON logs with request ids, and every run's own timings streamed to the UI | [`telemetry/tracing.py`](backend/src/verigraph/telemetry/tracing.py) |
 | FinOps | tokens per stage, list price vs billed (free tiers bill ₹0), semantic-cache hit rate | [`platform.py`](backend/src/verigraph/platform.py) |
 | Swappable stores | NetworkX ↔ Neo4j, memory ↔ Qdrant behind one async protocol each | [`stores/`](backend/src/verigraph/stores) |
-| CI | ruff, mypy, 62 tests (~2 s), eval SLA gate, frontend lint + types + build, image build | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) |
+| CI | ruff, mypy, 63 tests (~2 s), eval SLA gate, frontend lint + types + build, image build | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) |
 
 ## Quickstart
 
@@ -172,7 +172,7 @@ git clone https://github.com/ArinSrini/VeriGraph.git && cd VeriGraph
 cp .env.example .env  # optional: every setting has a working default
 make install          # backend venv + frontend deps
 make dev              # API on :8000 (offline profile, no keys) + web on :3000
-make test             # 62 tests, offline, ~2 s
+make test             # 63 tests, offline, ~2 s
 make eval             # golden-set ablation; PROFILE=ml for DeBERTa, PROFILE=cloud for Groq/Gemini
 ```
 
