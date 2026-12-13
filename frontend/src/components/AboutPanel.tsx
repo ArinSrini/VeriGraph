@@ -64,7 +64,7 @@ export function AboutPanel({ open, onClose }: { open: boolean; onClose: () => vo
           <span className="plate plate--quiet">About VeriGraph</span>
           <h2 id="about-title">Hi, I&apos;m Arindham 👋</h2>
           <p>
-            I&apos;m a Data &amp; AI consultant at Thorogood Associates. VeriGraph is a project about one question: can you trust what an AI tells
+            VeriGraph is a project about one question: can you trust what an AI tells
             you? Here, an answer isn&apos;t shown until every sentence of it is proven.
           </p>
         </header>
