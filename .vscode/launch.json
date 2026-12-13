@@ -1,0 +1,76 @@
+{
+  // Run and Debug (⇧⌘D) → pick "VeriGraph: API + Web" → F5. Then open http://localhost:3000
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "API · offline (no keys, no model downloads)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "uvicorn",
+      "args": ["verigraph.api.app:create_app", "--factory", "--reload", "--port", "8000"],
+      "cwd": "${workspaceFolder}/backend",
+      "python": "${workspaceFolder}/.venv/bin/python",
+      "envFile": "${workspaceFolder}/.env",
+      "env": { "VG_EMBEDDER": "hashing", "VG_VERIFIER": "lexical", "VG_INDEX_DIR": "${workspaceFolder}/backend/data/index-offline" },
+      "justMyCode": true
+    },
+    {
+      "name": "API · real models (DeBERTa NLI + bge; run task 'install ML models' once)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "uvicorn",
+      "args": ["verigraph.api.app:create_app", "--factory", "--reload", "--port", "8000"],
+      "cwd": "${workspaceFolder}/backend",
+      "python": "${workspaceFolder}/.venv/bin/python",
+      "envFile": "${workspaceFolder}/.env",
+      "env": { "VG_EMBEDDER": "sentence-transformers", "VG_VERIFIER": "cross-encoder", "VG_INDEX_DIR": "${workspaceFolder}/backend/data/index-ml" },
+      "justMyCode": true
+    },
+    {
+      "name": "API · cloud models (needs free keys in .env)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "uvicorn",
+      "args": ["verigraph.api.app:create_app", "--factory", "--reload", "--port", "8000"],
+      "cwd": "${workspaceFolder}/backend",
+      "python": "${workspaceFolder}/.venv/bin/python",
+      "envFile": "${workspaceFolder}/.env",
+      "env": { "VG_MODE": "cloud", "VG_INDEX_DIR": "${workspaceFolder}/backend/data/index-cloud" },
+      "justMyCode": true
+    },
+    {
+      "name": "Web · Next.js dev server",
+      "type": "node-terminal",
+      "request": "launch",
+      "command": "npm run dev",
+      "cwd": "${workspaceFolder}/frontend"
+    },
+    {
+      "name": "Tests · pytest",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "pytest",
+      "args": ["-q"],
+      "cwd": "${workspaceFolder}/backend",
+      "python": "${workspaceFolder}/.venv/bin/python",
+      "justMyCode": false
+    },
+    {
+      "name": "Eval · golden-set ablation (offline)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "verigraph.cli",
+      "args": ["eval"],
+      "cwd": "${workspaceFolder}/backend",
+      "python": "${workspaceFolder}/.venv/bin/python",
+      "env": { "VG_EMBEDDER": "hashing", "VG_VERIFIER": "lexical", "VG_LOG_LEVEL": "WARNING", "VG_INDEX_DIR": "/tmp/verigraph-eval" }
+    }
+  ],
+  "compounds": [
+    {
+      "name": "VeriGraph: API + Web",
+      "configurations": ["API · offline (no keys, no model downloads)", "Web · Next.js dev server"],
+      "stopAll": true
+    }
+  ]
+}

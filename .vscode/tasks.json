@@ -1,0 +1,13 @@
+{
+  // Terminal → Run Task…
+  "version": "2.0.0",
+  "tasks": [
+    { "label": "install", "type": "shell", "command": "make install", "problemMatcher": [] },
+    { "label": "install ML models", "type": "shell", "command": "make install-ml", "problemMatcher": [] },
+    { "label": "test", "type": "shell", "command": "make test", "group": { "kind": "test", "isDefault": true }, "problemMatcher": [] },
+    { "label": "lint + types", "type": "shell", "command": "make lint typecheck", "problemMatcher": [] },
+    { "label": "eval (offline)", "type": "shell", "command": "make eval", "problemMatcher": [] },
+    { "label": "eval (real models)", "type": "shell", "command": "make eval PROFILE=ml", "problemMatcher": [] },
+    { "label": "eval (cloud models)", "type": "shell", "command": "make eval PROFILE=cloud", "problemMatcher": [] }
+  ]
+}

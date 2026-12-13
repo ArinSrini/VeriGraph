@@ -7,6 +7,7 @@ import { API_URL, fetchGraph, ready, streamQuery } from "@/lib/api";
 import { EvidenceContext, ProofRenderer, toProgram } from "@/lib/openui";
 import { initialRun, runReducer, STAGES, stageState, totalMs } from "@/lib/run";
 import type { Evidence, GraphData, LLMCall, Mode, RunEvent } from "@/lib/types";
+import { ASK_EVENT } from "./AboutPanel";
 import { MimicPanel, type PanelState } from "./MimicPanel";
 import { TopBar } from "./TopBar";
 import { TrainGraph } from "./TrainGraph";
@@ -134,6 +135,31 @@ export function Console() {
     },
     [backend, chaos, mode, playReplay],
   );
+
+  // "Try asking" in the info panel, or /?ask=… from another page
+  const pendingAsk = useRef<string | null>(null);
+  useEffect(() => {
+    const q = new URLSearchParams(location.search).get("ask");
+    if (q) {
+      pendingAsk.current = q;
+      history.replaceState(null, "", "/");
+    }
+    const onAsk = (e: Event) => {
+      const q2 = (e as CustomEvent<string>).detail;
+      setText(q2);
+      ask(q2);
+    };
+    addEventListener(ASK_EVENT, onAsk);
+    return () => removeEventListener(ASK_EVENT, onAsk);
+  }, [ask]);
+  useEffect(() => {
+    if (pendingAsk.current && backend !== "checking") {
+      const q = pendingAsk.current;
+      pendingAsk.current = null;
+      setText(q);
+      ask(q);
+    }
+  }, [backend, ask]);
 
   const stop = () => {
     abort.current?.abort();

@@ -142,6 +142,11 @@ make eval             # golden-set ablation; PROFILE=ml for DeBERTa, PROFILE=clo
 
 Real models (CPU is enough): `make install-ml` then `make api PROFILE=ml`.
 
+**In VS Code:** open the folder, accept the recommended extensions, run the task **install**
+(Terminal → Run Task), then Run and Debug → **VeriGraph: API + Web** → F5, and open
+http://localhost:3000. Other launch configs run the API with real models or free cloud models,
+the tests, or the eval.
+
 Docker: `make up` (API + web), `make run-local` (+ Ollama, generative and fully offline),
 `make up-enterprise` (+ Neo4j + Qdrant), `make up-observability` (+ Arize Phoenix for traces).
 

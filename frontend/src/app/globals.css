@@ -966,6 +966,215 @@ table.data td.best {
   text-underline-offset: 3px;
 }
 
+/* ---- about panel (info icon) ------------------------------------------------------------ */
+.info-btn {
+  min-height: 36px;
+  width: 36px;
+  color: var(--text-soft);
+}
+dialog.about {
+  position: fixed;
+  inset: 0 0 0 auto;
+  width: min(600px, 100vw);
+  max-width: 100vw;
+  height: 100dvh;
+  max-height: 100dvh;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--line-strong);
+  background: var(--paper);
+  color: var(--text);
+  box-shadow: -30px 0 80px -40px rgba(0, 0, 0, 0.5);
+}
+dialog.about[open] {
+  animation: about-in var(--dur-panel) var(--ease-out);
+}
+dialog.about::backdrop {
+  background: color-mix(in oklab, var(--bg-2) 55%, transparent);
+  backdrop-filter: blur(2px);
+}
+@keyframes about-in {
+  from {
+    transform: translateX(28px);
+    opacity: 0;
+  }
+}
+.about__inner {
+  position: relative;
+  height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: clamp(24px, 4vw, 40px) clamp(20px, 4vw, 40px) 32px;
+  box-sizing: border-box;
+}
+.about__bar {
+  position: sticky;
+  top: calc(-1 * clamp(24px, 4vw, 40px));
+  z-index: 2;
+  display: flex;
+  justify-content: flex-end;
+  margin: calc(-1 * clamp(24px, 4vw, 40px)) calc(-1 * clamp(20px, 4vw, 40px)) 0;
+  padding: 12px 16px;
+  background: color-mix(in oklab, var(--paper) 92%, transparent);
+  backdrop-filter: blur(8px);
+}
+.about__close {
+  min-height: 40px;
+  width: 40px;
+}
+.about__hero {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  padding-bottom: 24px;
+}
+.about__hero h2 {
+  margin: 4px 0 0;
+  font: 650 clamp(2.4rem, 1.8rem + 2vw, 3.4rem) / 0.95 var(--font-plate);
+}
+.about__hero p {
+  margin: 0;
+  max-width: 52ch;
+  font-size: var(--step-2);
+  color: var(--text-soft);
+}
+.about section {
+  padding: 22px 0;
+  border-top: 1px solid var(--line);
+}
+.about h3 {
+  margin: 0 0 10px;
+  font: 650 var(--step-1) / 1 var(--font-plate);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.about section > p {
+  margin: 0 0 10px;
+  color: var(--text-soft);
+}
+.about a {
+  color: var(--text);
+  text-underline-offset: 3px;
+}
+.about__steps {
+  list-style: none;
+  counter-reset: step;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 14px;
+}
+.about__steps li {
+  counter-increment: step;
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  gap: 2px 12px;
+}
+.about__steps li::before {
+  content: counter(step);
+  grid-row: span 2;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-s);
+  background: var(--berth);
+  color: var(--berth-text);
+  font: 600 13px/1 var(--font-data);
+}
+.about__steps b {
+  font-weight: 700;
+}
+.about__steps span {
+  color: var(--text-soft);
+  font-size: var(--step-1);
+}
+.about__try {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.about__chip {
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  height: auto;
+  min-height: 36px;
+  padding: 8px 12px;
+  text-align: left;
+  font: 400 var(--step-1) / 1.35 var(--font-text);
+  cursor: pointer;
+}
+.about__legend,
+.about__facts {
+  margin: 6px 0 12px;
+  display: grid;
+  gap: 10px;
+}
+.about__legend div {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+.about__legend dd,
+.about__facts dd {
+  margin: 0;
+  color: var(--text-soft);
+  font-size: var(--step-1);
+}
+.about__facts div {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  gap: 12px;
+}
+.about__facts dt {
+  font: 650 var(--step-1) / 1.45 var(--font-plate);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.about__note {
+  font-size: var(--step-1);
+  color: var(--muted) !important;
+}
+.about__modes {
+  display: grid;
+  gap: 8px;
+  margin: 4px 0 12px;
+}
+.about__modes .card {
+  padding: 12px 14px;
+}
+.about__modes .card p {
+  margin: 2px 0 0;
+}
+.about__foot {
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: var(--step-0);
+}
+.about__foot p {
+  margin: 0 0 4px;
+}
+@media (max-width: 560px) {
+  dialog.about {
+    width: 100vw;
+    border-left: 0;
+  }
+  .about__facts div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+  .info-btn {
+    width: 36px;
+  }
+}
+
 /* ---- responsive -------------------------------------------------------------------------------- */
 @media (max-width: 1080px) {
   .machine {
