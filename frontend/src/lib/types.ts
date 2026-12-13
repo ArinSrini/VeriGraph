@@ -60,6 +60,7 @@ export interface LLMCall {
   usage: { prompt_tokens: number; completion_tokens: number; estimated: boolean };
   ms: number;
   cost_usd: number;
+  priced?: boolean;
   fallback_from: string[];
 }
 
@@ -87,6 +88,7 @@ export interface Answer {
     usd_billed: number;
     inr_list_price: number;
     estimated: boolean;
+    unpriced_calls?: number;
   };
   latency_ms: number;
   cached: boolean;

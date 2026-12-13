@@ -1,8 +1,13 @@
 """Concrete providers.
 
-Groq, Google AI Studio (Gemini) and Ollama all expose an OpenAI-compatible
-``/chat/completions`` endpoint, so one well-tested client covers all three. That keeps the
-fallback chain honest: the same request, the same parsing, the same error taxonomy.
+Groq, Google AI Studio (Gemini), OpenRouter and Ollama all expose an OpenAI-compatible
+``/chat/completions`` endpoint, so one well-tested client covers all four. That keeps the
+fallback chain honest: the same request, the same parsing, the same error taxonomy. The model is
+chosen per call, because routing is per stage: one Groq client serves gpt-oss-120b for synthesis
+and qwen3.8-27b for extraction.
+
+Reasoning models (DeepSeek, gpt-oss, Qwen thinking) may put their chain of thought in the content
+as ``<think>…</think>``; it is stripped before JSON parsing and never reaches the user.
 """
 
 from __future__ import annotations
@@ -20,6 +25,12 @@ from verigraph.llm.base import LLMRequest, LLMResult
 from verigraph.text import approx_tokens
 
 _JSON_BLOCK = re.compile(r"\{.*\}", re.DOTALL)
+_THINK = re.compile(r"<think>.*?</think>\s*|^.*?</think>\s*", re.DOTALL)
+
+
+def strip_reasoning(text: str) -> str:
+    """Drop a reasoning model's visible chain of thought (closed or opened-and-closed only)."""
+    return _THINK.sub("", text, count=1).strip() if "</think>" in text else text
 
 
 def parse_json_loose(text: str) -> Any:
@@ -47,11 +58,13 @@ class OpenAICompatibleProvider:
         timeout_s: float = 30.0,
         billed: bool = False,
         transport: httpx.AsyncBaseTransport | None = None,
+        extra_headers: dict[str, str] | None = None,
     ) -> None:
         self.name = name
         self.model = model
         self.billed = billed
         headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+        headers.update(extra_headers or {})
         self._client = httpx.AsyncClient(
             base_url=base_url.rstrip("/"),
             headers=headers,
@@ -59,7 +72,8 @@ class OpenAICompatibleProvider:
             transport=transport,
         )
 
-    async def complete(self, request: LLMRequest) -> LLMResult:
+    async def complete(self, request: LLMRequest, model: str | None = None) -> LLMResult:
+        model = model or self.model
         messages = [{"role": m.role, "content": m.content} for m in request.messages]
         if request.json_schema is not None:
             schema_hint = json.dumps(request.json_schema, separators=(",", ":"))
@@ -68,7 +82,7 @@ class OpenAICompatibleProvider:
                 + schema_hint
             )
         body: dict[str, Any] = {
-            "model": self.model,
+            "model": model,
             "messages": messages,
             "temperature": request.temperature,
             "max_tokens": request.max_tokens,
@@ -77,12 +91,11 @@ class OpenAICompatibleProvider:
             body["response_format"] = {"type": "json_object"}
 
         t0 = time.perf_counter()
-        try:
-            resp = await self._client.post("/chat/completions", json=body)
-        except httpx.TimeoutException as e:
-            raise ProviderError(self.name, "timeout") from e
-        except httpx.HTTPError as e:
-            raise ProviderError(self.name, f"transport error: {e.__class__.__name__}") from e
+        resp = await self._post(body)
+        if resp.status_code == 400 and "response_format" in body and "response_format" in resp.text:
+            # some models reject JSON mode; the schema is in the prompt and parsing is tolerant
+            body.pop("response_format")
+            resp = await self._post(body)
         ms = (time.perf_counter() - t0) * 1000
 
         if resp.status_code == 429 or resp.status_code >= 500:
@@ -95,7 +108,7 @@ class OpenAICompatibleProvider:
 
         payload = resp.json()
         try:
-            text = payload["choices"][0]["message"]["content"] or ""
+            text = strip_reasoning(payload["choices"][0]["message"]["content"] or "")
         except (KeyError, IndexError, TypeError) as e:
             raise ProviderError(self.name, "malformed response") from e
 
@@ -118,9 +131,15 @@ class OpenAICompatibleProvider:
             except (json.JSONDecodeError, ValueError) as e:
                 raise ProviderError(self.name, "invalid JSON output") from e
 
-        return LLMResult(
-            text=text, provider=self.name, model=self.model, usage=usage, ms=ms, data=data
-        )
+        return LLMResult(text=text, provider=self.name, model=model, usage=usage, ms=ms, data=data)
+
+    async def _post(self, body: dict[str, Any]) -> httpx.Response:
+        try:
+            return await self._client.post("/chat/completions", json=body)
+        except httpx.TimeoutException as e:
+            raise ProviderError(self.name, "timeout") from e
+        except httpx.HTTPError as e:
+            raise ProviderError(self.name, f"transport error: {e.__class__.__name__}") from e
 
     async def aclose(self) -> None:
         await self._client.aclose()

@@ -56,7 +56,7 @@ up: ## docker compose: API + web
 
 run-local: ## docker compose + Ollama: generative and fully local
 	docker compose --profile local up -d ollama
-	docker compose exec ollama ollama pull qwen2.5:7b-instruct
+	docker compose exec ollama ollama pull $${VG_OLLAMA_MODEL:-qwen3.8:27b}
 	VG_MODE=local docker compose --profile local up --build
 
 up-enterprise: ## docker compose + Neo4j + Qdrant

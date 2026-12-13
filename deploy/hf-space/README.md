@@ -21,4 +21,6 @@ by a DeBERTa NLI cross-encoder before it is returned.
 Source: https://github.com/ArinSrini/VeriGraph
 
 Set these as Space secrets/variables: `VG_CORS_ORIGINS` (your Vercel URL), and optionally
-`VG_MODE=cloud` with `VG_GROQ_API_KEY` / `VG_GEMINI_API_KEY` for a generative synthesizer.
+`VG_MODE=cloud` with any of `VG_GROQ_API_KEY`, `VG_OPENROUTER_API_KEY`, `VG_GEMINI_API_KEY`.
+Each pipeline stage routes to its own free model chain (see `llm/routing.py`); verification
+always runs on the local DeBERTa model inside this container.

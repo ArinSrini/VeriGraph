@@ -1,21 +1,21 @@
 """List prices for FinOps (USD per 1M tokens: input, output).
 
-These are *list* prices used to show what a query would cost on a paid tier; free tiers and
-local models are billed at $0. Prices move, so they live in one table and the UI labels them
-"list price". Update before quoting numbers to anyone.
+Only prices checked against a provider's own pricing page belong here. A model that isn't listed
+is reported as *unpriced* (the UI says "no list price") rather than as $0, because a made-up
+number is worse than none. Free tiers and local models are billed $0 either way.
+
+Add entries as {model id: (input, output)} with the date you checked them.
 """
 
 from __future__ import annotations
 
 LIST_PRICE_USD_PER_MTOK: dict[str, tuple[float, float]] = {
-    "llama-3.3-70b-versatile": (0.59, 0.79),
-    "llama-3.1-8b-instant": (0.05, 0.08),
-    "gemini-2.5-flash": (0.30, 2.50),
-    "gemini-2.5-flash-lite": (0.10, 0.40),
-    # local / offline models have no list price
+    # e.g. "openai/gpt-oss-120b": (0.15, 0.60),  # checked YYYY-MM-DD at <pricing page>
 }
 
 
-def list_price_usd(model: str, prompt_tokens: int, completion_tokens: int) -> float:
-    pin, pout = LIST_PRICE_USD_PER_MTOK.get(model, (0.0, 0.0))
+def list_price_usd(model: str, prompt_tokens: int, completion_tokens: int) -> float | None:
+    if model not in LIST_PRICE_USD_PER_MTOK:
+        return None
+    pin, pout = LIST_PRICE_USD_PER_MTOK[model]
     return (prompt_tokens * pin + completion_tokens * pout) / 1_000_000

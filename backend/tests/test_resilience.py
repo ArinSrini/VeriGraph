@@ -88,7 +88,7 @@ async def test_falls_back_on_429_and_reports_it() -> None:
     )
     out = await router.complete(REQ)
     assert out.result.provider == "gemini"
-    assert out.fallback_from == ["groq"]
+    assert out.fallback_from == ["groq/groq-model"]
     assert calls["groq"] == 2  # one retry, then fail over
     assert out.result.usage.total == 18
 
@@ -123,7 +123,7 @@ async def test_open_breaker_skips_provider_without_calling_it() -> None:
     await router.complete(REQ)
     await router.complete(REQ)
     assert calls["n"] == 1
-    assert router.status()[0]["state"] == "open"
+    assert router.status()["default"][0]["state"] == "open"
 
 
 async def test_all_failed_raises() -> None:

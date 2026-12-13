@@ -14,7 +14,7 @@ train graph.
 | | |
 |---|---|
 | **Stack** | FastAPI · LangGraph 1.3 · Pydantic v2 · DeBERTa-v3 NLI · bge-small · NetworkX / Neo4j · in-memory / Qdrant · Next.js 16 · OpenUI |
-| **Runs for ₹0** | API on a free Hugging Face Space (2 vCPU, 16 GB), web on Vercel Hobby, LLMs on free Groq/Gemini tiers — or no LLM at all |
+| **Runs for ₹0** | API on a free Hugging Face Space (2 vCPU, 16 GB), web on Vercel Hobby, each pipeline stage routed to a free model (Groq, OpenRouter, Gemini) — or no LLM at all |
 | **Quality gate** | 30-question golden set, 3-system ablation, SLA gate on every pull request |
 
 ---
@@ -41,8 +41,8 @@ How to read it, honestly:
 - **Faithfulness is 1.00 for everyone here, and that is not a win.** Without API keys the
   synthesizer is *extractive*: it quotes evidence and can't paraphrase itself into a hallucination.
   It is also judged by the same NLI model that gates VeriGraph, so VeriGraph's number is an upper
-  bound by construction. Run `make eval PROFILE=cloud` with a Groq key to measure generative
-  baselines, where faithfulness drops.
+  bound by construction. Run `make eval PROFILE=cloud` with free Groq/OpenRouter keys to measure
+  generative baselines, where faithfulness drops.
 - Fact recall (plain string match against golden facts) and refusal accuracy don't depend on any
   model, which is why they are the ones to trust.
 
@@ -91,11 +91,35 @@ flowchart LR
 - **Relevance gate.** True sentences that don't answer the question are struck as *off route*, and
   a question that names something the graph has never heard of is refused.
 
+## Task-based model routing
+
+No single model is best at every step, so each LangGraph stage has its own model chain, tried in
+order, with a circuit breaker per *model* (free-tier rate limits are per model, so Groq throttling
+the synthesizer's model must not take out the extractor's). Every chain ends with the offline
+model; providers without a key drop out. The trace shows which model served each stage and any
+failover.
+
+| Stage | Job | Default chain (`VG_MODE=cloud`) | Why |
+|---|---|---|---|
+| Planner, Healer | decompose a multi-hop question; rewrite a struck claim into a query | OpenRouter `deepseek/deepseek-v4-flash:free` → Groq `openai/gpt-oss-120b` → Gemini `gemini-3.8-flash` | reasoning-heavy, low volume |
+| Extractor | triplets as JSON at ingest | Groq `qwen/qwen3.8-27b` → Groq `openai/gpt-oss-20b` → Gemini `gemini-3.5-flash-lite` | high volume, structured output |
+| Synthesizer | cited claims on the live path | Groq `openai/gpt-oss-120b` → Gemini `gemini-3.8-flash` → OpenRouter `deepseek-v4-flash:free` | latency |
+| Verifier | NLI entailment | local `cross-encoder/nli-deberta-v3-small` | no API, no rate limit, deterministic |
+| everything (`VG_MODE=local`) | | Ollama `qwen3.8:27b` (~18 GB Q4_K_M) | offline, private |
+
+These were checked against the providers' model and deprecation pages on 2026-12-13. Free
+catalogues move: Groq retired `llama-3.3-70b-versatile` and `llama-3.1-8b-instant` for free tiers
+on 2026-08-16 and `deepseek-r1-distill-llama-70b` in October 2025, and `qwen/qwen3.8-27b` is a
+*preview* model on Groq (production `gpt-oss-20b` backs it up). Override any stage with
+`VG_ROUTE_<STAGE>="provider:model,…"`. Reasoning models' `<think>` blocks are stripped before
+parsing, and a model that rejects JSON mode is retried once without it. Prices are shown only
+for models with a verified list price; the rest say "no list price".
+
 ## Engineering, the parts a reviewer should look at
 
 | Concern | Implementation | Where |
 |---|---|---|
-| Resilient inference | Groq → Gemini → Ollama → offline, one OpenAI-compatible client, per-provider circuit breakers, jittered retries; 4xx config errors are never retried; every failover is reported in the trace | [`llm/router.py`](backend/src/verigraph/llm/router.py), [`llm/circuit_breaker.py`](backend/src/verigraph/llm/circuit_breaker.py) |
+| Resilient inference | per-stage model chains over Groq, OpenRouter, Gemini, Ollama and an offline model; one OpenAI-compatible client; per-model circuit breakers; jittered retries; 4xx config errors never retried; every failover in the trace | [`llm/routing.py`](backend/src/verigraph/llm/routing.py), [`llm/router.py`](backend/src/verigraph/llm/router.py) |
 | Idempotent ingestion | content-hashed documents and chunks; an edited document replaces its old chunks *and* graph edges; extraction cached per chunk hash | [`ingestion/pipeline.py`](backend/src/verigraph/ingestion/pipeline.py) |
 | Entity resolution | union-find over normalised names, stated aliases ("KRaft (Kafka Raft)"), acronyms, fuzzy and embedding matches; every merge records its rule; "Raft" ≠ "KRaft" by test | [`ingestion/resolver.py`](backend/src/verigraph/ingestion/resolver.py) |
 | Guardrails | regex PII/secret redaction (incl. Aadhaar, PAN, Luhn-checked cards) on questions *and* documents before any model sees them; retrieved prompt injections are quarantined, never obeyed (one is planted in the corpus) | [`guardrails/pii.py`](backend/src/verigraph/guardrails/pii.py) |
@@ -105,14 +129,14 @@ flowchart LR
 | Observability | OpenTelemetry spans per stage (OTLP → Arize Phoenix), Prometheus `/metrics`, structured JSON logs with request ids, and every run's own timings streamed to the UI | [`telemetry/tracing.py`](backend/src/verigraph/telemetry/tracing.py) |
 | FinOps | tokens per stage, list price vs billed (free tiers bill ₹0), semantic-cache hit rate | [`platform.py`](backend/src/verigraph/platform.py) |
 | Swappable stores | NetworkX ↔ Neo4j, memory ↔ Qdrant behind one async protocol each | [`stores/`](backend/src/verigraph/stores) |
-| CI | ruff, mypy (strict-ish), 38 tests (85 % coverage, ~2 s), eval SLA gate, frontend lint + types + build, image build | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) |
+| CI | ruff, mypy, 47 tests (~2 s), eval SLA gate, frontend lint + types + build, image build | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) |
 
 ## Quickstart
 
 ```bash
 make install          # backend venv + frontend deps
 make dev              # API on :8000 (offline profile, no keys) + web on :3000
-make test             # 38 tests, offline, ~2 s
+make test             # 47 tests, offline, ~2 s
 make eval             # golden-set ablation; PROFILE=ml for DeBERTa, PROFILE=cloud for Groq/Gemini
 ```
 
@@ -136,8 +160,9 @@ cd backend && ../.venv/bin/verigraph ask "What replaced ZooKeeper in Kafka, and 
    Vercel URL. Model weights are baked into the image, so a cold start never downloads them.
 2. **Web → Vercel.** Import the repo, root directory `frontend`, env `NEXT_PUBLIC_API_URL` = the
    Space URL (`https://<user>-<space>.hf.space`).
-3. **Optional generative mode:** Space secrets `VG_MODE=cloud`, `VG_GROQ_API_KEY` (and/or
-   `VG_GEMINI_API_KEY`). The breaker chain falls back to the offline model if both trip.
+3. **Optional generative mode:** Space secrets `VG_MODE=cloud` plus any of `VG_GROQ_API_KEY`,
+   `VG_OPENROUTER_API_KEY`, `VG_GEMINI_API_KEY` (all have free tiers). Stages route as in the
+   table above; if every model in a chain trips, the offline model answers.
 
 Free Spaces sleep when idle. The console polls `/readyz`, says plainly that the API is waking, and
 meanwhile plays recorded runs of the four example questions, labelled as replays.

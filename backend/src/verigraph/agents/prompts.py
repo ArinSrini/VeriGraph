@@ -59,3 +59,24 @@ SYNTHESIZER_SCHEMA = {
 def synthesizer_user(question: str, evidence_block: str, rejected: list[str]) -> str:
     rej = "\n".join(f"- {r}" for r in rejected) or "(none)"
     return f"QUESTION: {question}\n\n<evidence>\n{evidence_block}\n</evidence>\n\nREJECTED:\n{rej}"
+
+
+HEALER_SYSTEM = """You repair a retrieval plan. Each statement below was REJECTED by a verifier: the
+evidence did not entail it. For each, write one short search query that would find the passage
+needed to state the correct fact (name the entities; don't assume the rejected statement is true).
+Do not answer the question."""
+
+HEALER_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "queries": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {"claim_id": {"type": "string"}, "query": {"type": "string"}},
+                "required": ["claim_id", "query"],
+            },
+        }
+    },
+    "required": ["queries"],
+}

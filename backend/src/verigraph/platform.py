@@ -148,10 +148,11 @@ class Platform:
 
     # -- machine description (shown in the UI, honestly) ----------------------------------------
     def machine(self) -> dict[str, str]:
-        p = self.router.primary
+        routes = self.router.describe()
+        firsts = {v for v in routes.values()}
         return {
-            "llm": f"{p.name}/{p.model}",
-            "chain": " → ".join(x.name for x in self.router.providers),
+            "llm": next(iter(firsts)) if len(firsts) == 1 else f"routed · {len(firsts)} models",
+            **{f"route_{k}": v for k, v in routes.items()},
             "verifier": self.nli.name,
             "embedder": self.embedder.name,
             "graph_store": self.settings.graph_store,
@@ -280,7 +281,7 @@ class Platform:
 
     async def _answer(self, state: dict[str, Any], redactions: list[str], t0: float) -> Answer:
         calls = state.get("llm_calls", [])
-        billed = {p.name: p.billed for p in self.router.providers}
+        billed = {name: p.billed for name, p in self.router.providers.items()}
         pt = sum(c.usage.prompt_tokens for c in calls)
         ct = sum(c.usage.completion_tokens for c in calls)
         usd = sum(c.cost_usd for c in calls)
@@ -291,6 +292,7 @@ class Platform:
             usd_billed=round(sum(c.cost_usd for c in calls if billed.get(c.provider)), 6),
             inr_list_price=round(usd * self.settings.inr_per_usd, 4),
             estimated=any(c.usage.estimated for c in calls),
+            unpriced_calls=sum(1 for c in calls if not c.priced),
         )
         evidence = sorted(state.get("evidence", []), key=lambda e: -e.score)
         mode = Mode(state["mode"])

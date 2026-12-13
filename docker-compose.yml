@@ -11,6 +11,8 @@ services:
       VG_MODE: ${VG_MODE:-offline}
       VG_GROQ_API_KEY: ${VG_GROQ_API_KEY:-}
       VG_GEMINI_API_KEY: ${VG_GEMINI_API_KEY:-}
+      VG_OPENROUTER_API_KEY: ${VG_OPENROUTER_API_KEY:-}
+      VG_OLLAMA_MODEL: ${VG_OLLAMA_MODEL:-qwen3.8:27b}
       VG_OLLAMA_BASE_URL: http://ollama:11434/v1
       VG_GRAPH_STORE: ${VG_GRAPH_STORE:-networkx}
       VG_VECTOR_STORE: ${VG_VECTOR_STORE:-memory}

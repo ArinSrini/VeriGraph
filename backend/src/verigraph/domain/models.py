@@ -221,6 +221,7 @@ class LLMCall(BaseModel):
     usage: Usage
     ms: float
     cost_usd: float
+    priced: bool = True  # False when the model has no verified list price
     fallback_from: list[str] = Field(default_factory=list)
     cached: bool = False
 
@@ -241,6 +242,7 @@ class Cost(BaseModel):
     usd_billed: float = 0.0
     inr_list_price: float = 0.0
     estimated: bool = False
+    unpriced_calls: int = 0
 
 
 class Answer(BaseModel):

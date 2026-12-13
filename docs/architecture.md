@@ -12,8 +12,11 @@ flowchart TB
     NLI[DeBERTa-v3 NLI<br/>bge-small embeddings]
     CK[(Checkpointer<br/>memory / SQLite)]
   end
-  subgraph Providers["LLM chain (circuit breakers)"]
-    GQ[Groq] --> GM[Gemini] --> OL[Ollama] --> OF[Offline extractive]
+  subgraph Providers["Per-stage model chains (breaker per model)"]
+    PL["planner / healer<br/>deepseek-v4-flash:free → gpt-oss-120b → gemini-3.8-flash"]
+    EX["extractor<br/>qwen3.8-27b → gpt-oss-20b → gemini-3.5-flash-lite"]
+    SY["synthesizer<br/>gpt-oss-120b → gemini-3.8-flash → deepseek-v4-flash:free"]
+    OF[offline extractive: last link of every chain]
   end
   UI -- "POST /v1/query/stream (SSE)" --> API --> LG
   LG --> KB & NLI & CK

@@ -6,7 +6,7 @@ import replays from "@/data/replays.json";
 import { API_URL, fetchGraph, ready, streamQuery } from "@/lib/api";
 import { EvidenceContext, ProofRenderer, toProgram } from "@/lib/openui";
 import { initialRun, runReducer, STAGES, stageState, totalMs } from "@/lib/run";
-import type { Evidence, GraphData, Mode, RunEvent } from "@/lib/types";
+import type { Evidence, GraphData, LLMCall, Mode, RunEvent } from "@/lib/types";
 import { MimicPanel, type PanelState } from "./MimicPanel";
 import { TopBar } from "./TopBar";
 import { TrainGraph } from "./TrainGraph";
@@ -27,6 +27,17 @@ const MODES: { id: Mode; label: string; title: string }[] = [
   { id: "vector_rag", label: "Vector RAG", title: "Dense + BM25 only (baseline)" },
 ];
 const REPLAY_SPEED = 12;
+
+/** One entry per stage, in pipeline order: which model actually served it, and any failover. */
+function routesUsed(calls: LLMCall[]) {
+  const seen = new Map<string, { stage: string; model: string; fellBack: string }>();
+  for (const c of calls) {
+    if (!seen.has(c.stage)) {
+      seen.set(c.stage, { stage: c.stage, model: `${c.provider}/${c.model.split("/").pop()}`, fellBack: c.fallback_from.join(", ") });
+    }
+  }
+  return [...seen.values()];
+}
 
 function fmtUsd(n: number) {
   return n === 0 ? "$0.00" : n < 0.01 ? `$${n.toFixed(5)}` : `$${n.toFixed(3)}`;
@@ -245,8 +256,23 @@ export function Console() {
                   {run.subqueries.length ? <span>{`${run.subqueries.filter((s) => s.purpose === "plan").length} sub-queries`}</span> : null}
                   <span>{`${Math.round(run.answer?.latency_ms ?? totalMs(run))} ms${run.cached ? " from cache" : ""}`}</span>
                   {run.answer ? <span>{`${(run.answer.cost.prompt_tokens + run.answer.cost.completion_tokens).toLocaleString("en-IN")} tokens${run.answer.cost.estimated ? " est." : ""}`}</span> : null}
-                  {run.answer ? <span>{`${fmtUsd(run.answer.cost.usd_list_price)} list · ₹${(run.answer.cost.usd_billed * 88).toFixed(2)} billed`}</span> : null}
+                  {run.answer ? (
+                    <span>
+                      {run.answer.cost.unpriced_calls
+                        ? `no list price · ₹${(run.answer.cost.usd_billed * 88).toFixed(2)} billed`
+                        : `${fmtUsd(run.answer.cost.usd_list_price)} list · ₹${(run.answer.cost.usd_billed * 88).toFixed(2)} billed`}
+                    </span>
+                  ) : null}
                 </p>
+                {run.answer && run.answer.llm_calls.length > 0 ? (
+                  <p className="telemetry mono routes" aria-label="Models used per stage">
+                    {routesUsed(run.answer.llm_calls).map((r) => (
+                      <span key={r.stage} title={r.fellBack ? `fell back from ${r.fellBack}` : undefined}>
+                        {`${r.stage} → ${r.model}${r.fellBack ? " (failover)" : ""}`}
+                      </span>
+                    ))}
+                  </p>
+                ) : null}
                 <EvidenceContext.Provider value={evidence}>
                   <ProofRenderer program={program} streaming={run.phase === "running"} />
                 </EvidenceContext.Provider>

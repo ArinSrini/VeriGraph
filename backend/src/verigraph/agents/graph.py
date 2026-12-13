@@ -433,12 +433,48 @@ def build_graph(deps: Deps, checkpointer: BaseCheckpointSaver | None = None) -> 
             HEALS.inc()
             retriever = deps.retriever_for(state["tenant"])
             struck = [c for c in state.get("claims", []) if c.status == ClaimStatus.STRUCK]
-            subs: list[SubQuery] = []
             targets = struck[:3] or [Claim(id="none", text=state["question"])]
+            # a reasoning model rewrites each rejected claim into a query for the missing evidence;
+            # offline (or if the rewrite fails) the claim itself is the query
+            queries = {c.id: c.text for c in targets}
+            calls: list[LLMCall] = []
+            req = LLMRequest(
+                stage="healer",
+                messages=[
+                    Message("system", prompts.HEALER_SYSTEM),
+                    Message(
+                        "user",
+                        f"QUESTION: {state['question']}\n\nREJECTED:\n"
+                        + "\n".join(f"[{c.id}] {c.text}" for c in targets),
+                    ),
+                ],
+                json_schema=prompts.HEALER_SCHEMA,
+                max_tokens=400,
+                context={
+                    "question": state["question"],
+                    "struck": [{"id": c.id, "text": c.text} for c in targets],
+                },
+            )
+            try:
+                routed = await deps.router.complete(req)
+                call = routed.to_call("healer")
+                _record_llm(call)
+                calls.append(call)
+                for q in (routed.result.data or {}).get("queries", []) or []:
+                    if q.get("claim_id") in queries and str(q.get("query", "")).strip():
+                        queries[q["claim_id"]] = str(q["query"]).strip()
+            except Exception as e:  # healing must never fail the run
+                log.warning("heal.rewrite_failed", error=str(e)[:160])
+            subs: list[SubQuery] = []
             for i, c in enumerate(targets):
-                seeds = await retriever.link_entities(c.text)
+                seeds = await retriever.link_entities(f"{c.text} {queries[c.id]}")
                 subs.append(
-                    SubQuery(id=f"h{attempt}-{i + 1}", text=c.text, seeds=seeds[:4], purpose="heal")
+                    SubQuery(
+                        id=f"h{attempt}-{i + 1}",
+                        text=queries[c.id],
+                        seeds=seeds[:4],
+                        purpose="heal",
+                    )
                 )
             _emit(
                 {
@@ -448,7 +484,7 @@ def build_graph(deps: Deps, checkpointer: BaseCheckpointSaver | None = None) -> 
                     "subqueries": [s.model_dump() for s in subs],
                 }
             )
-            return {"subqueries": subs, "attempt": attempt}
+            return {"subqueries": subs, "attempt": attempt, "llm_calls": calls}
 
         return await _timed(state["t0"], "heal", attempt, run)
 

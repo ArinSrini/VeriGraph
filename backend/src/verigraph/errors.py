@@ -45,6 +45,7 @@ class ProviderError(VeriGraphError):
     def __init__(self, provider: str, message: str, *, retryable: bool = True) -> None:
         super().__init__(f"{provider}: {message}")
         self.provider = provider
+        self.reason = message
         self.retryable = retryable
 
 

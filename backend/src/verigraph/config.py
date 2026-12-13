@@ -53,13 +53,24 @@ class Settings(BaseSettings):
 
     # -- LLM providers (OpenAI-compatible endpoints) ------------------------------------------
     groq_api_key: SecretStr = SecretStr("")
-    groq_model: str = "llama-3.3-70b-versatile"
     groq_base_url: str = "https://api.groq.com/openai/v1"
     gemini_api_key: SecretStr = SecretStr("")
-    gemini_model: str = "gemini-2.5-flash"
     gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai"
-    ollama_model: str = "qwen2.5:7b-instruct"
+    openrouter_api_key: SecretStr = SecretStr("")
+    openrouter_base_url: str = "https://openrouter.ai/api/v1"
     ollama_base_url: str = "http://localhost:11434/v1"
+    ollama_model: str = "qwen3.8:27b"
+
+    # -- task-based model routing ---------------------------------------------------------------
+    # One chain per LangGraph stage: comma-separated "provider:model", tried in order, each with
+    # its own circuit breaker; the offline model is always appended as the last resort. Model ids
+    # may contain ":" (e.g. "deepseek/deepseek-v4-flash:free"), so only the first ":" splits.
+    # Empty = the defaults in llm/routing.py for the current mode. Free-tier model lists change
+    # often (Groq retired llama-3.3-70b-versatile for free tiers on 2026-08-16): override here.
+    route_planner: str = ""
+    route_healer: str = ""
+    route_extractor: str = ""
+    route_synthesizer: str = ""
     llm_timeout_s: float = 30.0
     llm_max_retries: int = 2
     breaker_failure_threshold: int = 3

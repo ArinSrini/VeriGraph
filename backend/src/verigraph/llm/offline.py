@@ -261,7 +261,7 @@ class OfflineProvider:
     def __init__(self) -> None:
         self._extractor = HeuristicExtractor()
 
-    async def complete(self, request: LLMRequest) -> LLMResult:
+    async def complete(self, request: LLMRequest, model: str | None = None) -> LLMResult:
         t0 = time.perf_counter()
         ctx = request.context
         data: Any
@@ -282,6 +282,13 @@ class OfflineProvider:
                     entity_names=ctx.get("entity_names"),
                     linked=ctx.get("linked"),
                 )
+            }
+        elif request.stage == "healer":
+            # no rewriting offline: each struck claim becomes its own re-query
+            data = {
+                "queries": [
+                    {"claim_id": c["id"], "query": c["text"]} for c in ctx.get("struck", [])
+                ]
             }
         elif request.stage == "extractor":
             data = self._extractor.extract_sync(ctx["text"], ctx.get("gazetteer")).model_dump()
