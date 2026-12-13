@@ -75,7 +75,11 @@ export function Console() {
     let tries = 0;
     let timer: ReturnType<typeof setTimeout>;
     const tick = async () => {
-      if (await ready(ctl.signal)) {
+      const ok = await ready(ctl.signal);
+      // a cancelled check (React dev mounts effects twice) must not keep polling, or it
+      // overwrites "live" with "waking" every 3 s
+      if (ctl.signal.aborted) return;
+      if (ok) {
         setBackend("live");
         fetchGraph(ctl.signal).then(setGraph).catch(() => undefined);
         return;
@@ -204,7 +208,9 @@ export function Console() {
       ? "live"
       : backend === "offline"
         ? "API offline · replays"
-        : "waking the API";
+        : LOCAL_API
+          ? "waiting for the local API"
+          : "waking the API";
 
   const statusPlate = (() => {
     if (run.phase === "running") return <span className="plate plate--caution">Proving</span>;
@@ -228,7 +234,7 @@ export function Console() {
                 {backend === "waking" || backend === "checking" ? <Wake backend={backend} /> : null}
                 {backend === "offline" ? (
                   <p className="plate plate--caution" style={{ marginBottom: 18 }}>
-                    API unreachable · the four route requests below play recorded runs
+                    {LOCAL_API ? `No API at ${API_URL} · start it, then reload` : "API unreachable · the four route requests below play recorded runs"}
                   </p>
                 ) : null}
                 <h1>Nothing is said until it is proven.</h1>
@@ -400,7 +406,21 @@ export function Console() {
   );
 }
 
+const LOCAL_API = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(API_URL);
+
 function Wake({ backend }: { backend: Backend }) {
+  if (LOCAL_API) {
+    return (
+      <div className="wake" style={{ marginBottom: 28 }}>
+        <span className="plate plate--caution">{backend === "checking" ? "Checking the interlocking" : "Waiting for the local API"}</span>
+        <p style={{ margin: 0, color: "var(--text-soft)" }}>
+          This page is asking <code>{API_URL}/readyz</code> every 3 seconds and has no answer yet. Start the API from Run and Debug
+          (&ldquo;VeriGraph: API + Web&rdquo;) or with <code>make api</code>, and read its terminal for errors. A local start takes a
+          few seconds. Meanwhile, the route requests below play recorded runs.
+        </p>
+      </div>
+    );
+  }
   return (
     <div className="wake" style={{ marginBottom: 28 }}>
       <span className="plate plate--caution">{backend === "checking" ? "Checking the interlocking" : "The interlocking is warming up"}</span>

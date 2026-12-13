@@ -78,3 +78,14 @@ def test_rate_limit_returns_429_with_retry_after(tmp_path: Path) -> None:
         assert codes[-1] == 429
         r = c.post("/v1/query", json={"question": "Who designed Raft?"})
         assert r.headers.get("retry-after") and r.json()["code"] == "rate_limited"
+
+
+def test_cors_allows_any_local_origin_but_not_others(tmp_path: Path) -> None:
+    # `next dev` falls back to 3001 when 3000 is busy, and people open 127.0.0.1 as often as
+    # localhost: both must reach a local API, or the console waits forever.
+    with _client(tmp_path) as c:
+        for origin in ("http://localhost:3000", "http://localhost:3001", "http://127.0.0.1:3000"):
+            r = c.get("/readyz", headers={"Origin": origin})
+            assert r.headers.get("access-control-allow-origin") == origin, origin
+        r = c.get("/readyz", headers={"Origin": "https://evil.example"})
+        assert "access-control-allow-origin" not in r.headers

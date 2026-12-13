@@ -4,6 +4,8 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   poweredByHeader: false,
+  // dev only: the console must also work when opened at 127.0.0.1 instead of localhost
+  allowedDevOrigins: ["127.0.0.1", "[::1]"],
   turbopack: {
     rules: {
       "*.css": {

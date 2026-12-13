@@ -42,6 +42,9 @@ class Settings(BaseSettings):
     cors_origins: Annotated[list[str], NoDecode] = Field(
         default_factory=lambda: ["http://localhost:3000"]
     )
+    # Any port on this machine (localhost, 127.0.0.1, [::1]), so `next dev` on 3001 or a page
+    # opened at 127.0.0.1 still reaches a local API. Set VG_CORS_ORIGIN_REGEX= (empty) to turn off.
+    cors_origin_regex: str = r"^https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$"
     # "key:tenant" pairs, comma separated. Keys are compared in constant time.
     api_keys: SecretStr = SecretStr("")
     public_tenant: str = "public"
