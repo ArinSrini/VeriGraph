@@ -132,7 +132,7 @@ class Turn(BaseModel):
     """One earlier exchange of a conversation, sent back by the client with a follow-up.
 
     The server keeps no conversation state: the browser owns the history and sends the last few
-    turns, so a follow-up works on any replica and survives a free host going to sleep."""
+    turns, so a follow-up survives an API restart and works on any replica."""
 
     question: str = Field(min_length=1, max_length=2000)
     answer: str = Field(default="", max_length=4000)

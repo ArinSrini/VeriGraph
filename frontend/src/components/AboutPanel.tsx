@@ -226,7 +226,7 @@ export function AboutPanel({ open, onClose }: { open: boolean; onClose: () => vo
               <dt>Documents</dt>
               <dd>
                 The <Link href="/corpus">13 demo documents</Link> it knows, how it merged names like “Raft consensus algorithm” into “Raft”, and where to
-                add your own. Your uploads are deleted a day after last use.
+                add your own. Your uploads stay on your machine and are deleted 30 days after last use.
               </dd>
             </div>
             <div>
@@ -234,8 +234,11 @@ export function AboutPanel({ open, onClose }: { open: boolean; onClose: () => vo
               <dd>Conversations are saved in this browser only, never on the server. Rename, delete or clear them from the History panel.</dd>
             </div>
             <div>
-              <dt>Waking up</dt>
-              <dd>The server sleeps when nobody is using it. While it wakes, the example questions play recordings of real runs, labelled as replays.</dd>
+              <dt>Runs locally</dt>
+              <dd>
+                The API and this site run on your own machine. If the API isn&apos;t running, the example questions play recordings of real runs, labelled
+                as replays.
+              </dd>
             </div>
             <div>
               <dt>Enamel / Night turn</dt>
@@ -261,7 +264,7 @@ export function AboutPanel({ open, onClose }: { open: boolean; onClose: () => vo
               source on GitHub
             </a>
           </p>
-          <p>The corpus was written for this demo. Runs for ₹0 on Hugging Face Spaces and Vercel.</p>
+          <p>The demo corpus was written for this project. Everything runs on your machine; no keys or GPU needed.</p>
         </footer>
       </div>
     </dialog>

@@ -1,5 +1,8 @@
 # VeriGraph
 
+[![CI](https://github.com/ArinSrini/VeriGraph/actions/workflows/ci.yml/badge.svg)](https://github.com/ArinSrini/VeriGraph/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 **Agentic Graph-RAG that proves every sentence before it shows it.**
 
 LangGraph agents plan a multi-hop question, walk a knowledge graph alongside dense and BM25
@@ -14,7 +17,7 @@ train graph.
 | | |
 |---|---|
 | **Stack** | FastAPI · LangGraph 1.3 · Pydantic v2 · DeBERTa-v3 NLI · bge-small · NetworkX / Neo4j · in-memory / Qdrant · Next.js 16 · OpenUI |
-| **Runs for ₹0** | API on a free Hugging Face Space (2 vCPU, 16 GB), web on Vercel Hobby, each pipeline stage routed to a free model (Groq, OpenRouter, Gemini) — or no LLM at all |
+| **Runs on a laptop** | local-first: no account, no keys and no GPU needed. Add free Groq / OpenRouter / Gemini keys or a local Ollama model for generative answers; every stage still falls back to the offline model |
 | **Quality gate** | 30-question golden set, 3-system ablation, SLA gate on every pull request |
 
 ---
@@ -100,15 +103,22 @@ all work on a complete question, and the sheet shows what was answered ("read as
 rewrite comes from the `rewriter` model stage when a key is set, and from rules over the
 knowledge graph otherwise: after "which/what …?" the pronoun points at the entity the answer
 introduced, after "where/how/who … X?" it points back at X. The browser holds the history and
-sends the last four turns; the API keeps no conversation state, so follow-ups work on any
-replica and on a free host that has slept.
+sends the last four turns; the API keeps no conversation state, so a restart loses nothing and
+any number of API replicas can serve a conversation.
+
+| | |
+|---|---|
+| ![A follow-up: the first turn folded above, "and who designed it?" read as "Who designed Raft?"](docs/screens/console-followup.png) | ![Answering from an uploaded document at night: both facts proven from the user's own file, and the follow-up resolved to it](docs/screens/console-mine-night.png) |
 
 **Your documents.** *Documents → Your documents* takes Markdown, text and PDF files (or pasted
 text) into a private workspace and answers from them with the same proof. A workspace is an
 ordinary tenant opened on first upload: a snapshot copy of the demo corpus (switchable off) plus
-up to 10 uploads. The browser holds a random 128-bit id; the server stores only its hash. Uploads
-are stored after PII redaction, limited per document, per workspace and per hour, and deleted a
-day after last use. With an API key, the same endpoints write to a permanent tenant instead.
+up to 25 uploads. The browser holds a random 128-bit id; the server stores only its hash. Uploads
+are stored on your machine after PII redaction, with limits per document, per workspace and per
+hour, and deleted 30 days after last use (all configurable in `.env`). With an API key, the same
+endpoints write to a permanent tenant instead.
+
+![Your documents: drop files or paste text, per-file progress, the demo-corpus switch, and where the documents go](docs/screens/documents.png)
 
 ## Task-based model routing
 
@@ -154,12 +164,20 @@ for models with a verified list price; the rest say "no list price".
 
 ## Quickstart
 
+Needs Python 3.11+, Node 20.9+ and `make` (on macOS: `xcode-select --install`, then
+`brew install python@3.12 node`). No API keys, GPU or accounts.
+
 ```bash
+git clone https://github.com/ArinSrini/VeriGraph.git && cd VeriGraph
+cp .env.example .env  # optional: every setting has a working default
 make install          # backend venv + frontend deps
 make dev              # API on :8000 (offline profile, no keys) + web on :3000
-make test             # 47 tests, offline, ~2 s
+make test             # 62 tests, offline, ~2 s
 make eval             # golden-set ablation; PROFILE=ml for DeBERTa, PROFILE=cloud for Groq/Gemini
 ```
+
+Then open http://localhost:3000, try one of the four example questions, switch on *Inject a
+false claim*, ask a follow-up, and add a document of your own under *Documents*.
 
 Real models (CPU is enough): `make install-ml` then `make api PROFILE=ml`.
 
@@ -177,21 +195,16 @@ Ask from the shell:
 cd backend && ../.venv/bin/verigraph ask "What replaced ZooKeeper in Kafka, and which consensus algorithm is it based on?" --chaos
 ```
 
-## Deploy for ₹0
+## Where your data goes
 
-1. **API → Hugging Face Space.** Create a *Docker* Space, add a write token as the repository
-   secret `HF_TOKEN` and the variable `HF_SPACE=<user>/<space>`. Every green CI run on `main`
-   deploys `backend/` there ([`deploy-api.yml`](.github/workflows/deploy-api.yml)); or run
-   `HF_TOKEN=… HF_SPACE=… make deploy-free`. Set the Space variable `VG_CORS_ORIGINS` to your
-   Vercel URL. Model weights are baked into the image, so a cold start never downloads them.
-2. **Web → Vercel.** Import the repo, root directory `frontend`, env `NEXT_PUBLIC_API_URL` = the
-   Space URL (`https://<user>-<space>.hf.space`).
-3. **Optional generative mode:** Space secrets `VG_MODE=cloud` plus any of `VG_GROQ_API_KEY`,
-   `VG_OPENROUTER_API_KEY`, `VG_GEMINI_API_KEY` (all have free tiers). Stages route as in the
-   table above; if every model in a chain trips, the offline model answers.
+Everything runs on your machine: the API on `localhost:8000`, the console on `localhost:3000`,
+the knowledge bases and uploads under `backend/data/index/` (git-ignored). In the default
+offline profile nothing leaves the machine. If you add a provider key (`VG_MODE=cloud`), the
+chunks being extracted and the evidence for each answer are sent to that provider, after PII
+redaction; with `VG_MODE=local` they go only to your own Ollama.
 
-Free Spaces sleep when idle. The console polls `/readyz`, says plainly that the API is waking, and
-meanwhile plays recorded runs of the four example questions, labelled as replays.
+If the API isn't running, the console says so and plays recorded runs of the four example
+questions, labelled as replays, so the interface can still be explored.
 
 ## API
 
@@ -222,7 +235,9 @@ without colour. Run ids are train-describer headcodes. Two scenes, *Enamel* and 
 |---|---|
 | ![Chaos run at night: the fabricated claim struck, the train graph climbing back to Retrieve](docs/screens/console-chaos-night.png) | ![Inspection report](docs/screens/inspection.png) |
 
-![On a phone, both scenes](docs/screens/phone.png)
+![On a phone, both scenes: a proof by day, a follow-up by night](docs/screens/phone.png)
+
+Screenshots are regenerated from the running app with `node frontend/scripts/showcase.mjs`.
 
 The answer is generative UI rendered with [OpenUI](https://www.openui.com) — but the *verifier*
 writes the UI program from verdicts, not the model, so nothing unproven can choose to show itself.
@@ -231,8 +246,7 @@ writes the UI program from verdicts, not the model, so nothing unproven can choo
 
 ```
 backend/   FastAPI + LangGraph service, eval harness, corpus, tests
-frontend/  Next.js console (Console, Inspection, Corpus)
-deploy/    Hugging Face Space packaging
+frontend/  Next.js console (Console, Inspection, Documents)
 docs/      architecture notes, ADRs, screenshots
 ```
 
@@ -240,9 +254,9 @@ docs/      architecture notes, ADRs, screenshots
 
 - The keyless profile's synthesizer is extractive; it is a strong faithfulness baseline but it
   can't phrase an answer. Generative quality needs a provider key.
-- The rate limiter, semantic cache and workspace store are in-process and on local disk (right
-  for one free replica, and the reason uploads vanish when a free host restarts); the interfaces
-  are the seams for Redis and object storage when scaled out.
+- It is built to run locally, as one process. The rate limiter, semantic cache and workspace
+  store are in-process and on local disk; the interfaces are the seams for Redis and object
+  storage if it were ever scaled out.
 - Rule-based follow-up resolution handles pronouns and "what about X?", not every ellipsis; a
   wrong reading is shown ("read as …") rather than hidden, and a model key does better.
 - The Neo4j and Qdrant adapters implement the same protocols as the defaults but aren't exercised

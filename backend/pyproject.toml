@@ -86,4 +86,5 @@ filterwarnings = ["ignore::DeprecationWarning"]
 [tool.ruff.lint.per-file-ignores]
 # small, one-off file reads at startup/eval time; not on the request path
 "src/verigraph/evals/runner.py" = ["ASYNC240"]
+"scripts/record_replays.py" = ["ASYNC240"]
 "src/verigraph/ingestion/pipeline.py" = ["ASYNC240"]

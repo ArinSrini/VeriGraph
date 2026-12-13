@@ -1849,6 +1849,11 @@ dialog.register::backdrop {
   }
 }
 @media (max-width: 920px) {
+  /* scrolled into view below the top bar and the pinned conversation bar */
+  .proof,
+  .turn {
+    scroll-margin-top: calc(var(--bar-h) + 64px);
+  }
   /* the sheet scrolls with the page: keep History and New in reach */
   .convo-bar {
     position: sticky;

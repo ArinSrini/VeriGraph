@@ -16,7 +16,7 @@ import { forgetWorkspace, setWorkspace, useWorkspace } from "@/lib/workspace";
 type Job = { key: string; name: string; state: "queued" | "working" | "done" | "failed"; detail: string };
 
 const ACCEPT = ".md,.markdown,.txt,.pdf,text/markdown,text/plain,application/pdf";
-const fmt = (n: number) => n.toLocaleString("en-IN");
+const fmt = (n: number) => n.toLocaleString("en-US");
 
 function describe(e: unknown): string {
   if (e instanceof ApiError) {
@@ -46,7 +46,7 @@ export function Uploads({ api }: { api: "checking" | "live" | "down" }) {
   const gone = useCallback(() => {
     forgetWorkspace();
     setInfo(null);
-    setNotice("Your previous workspace has expired (it is kept for a day after last use, or until the free server restarts). Upload again to start a new one.");
+    setNotice("Your previous workspace is no longer on this API (it expired after a long gap, or the index folder was cleared). Upload again to start a new one.");
   }, []);
 
   useEffect(() => {
@@ -132,7 +132,7 @@ export function Uploads({ api }: { api: "checking" | "live" | "down" }) {
 
       {api === "down" ? (
         <p className="plate plate--caution" style={{ whiteSpace: "normal", lineHeight: 1.4 }}>
-          Uploads need the live API, which isn&apos;t answering yet. Start it (or wait for it to wake), then reload this page.
+          Uploads need the API, which isn&apos;t answering. Start it (Run and Debug → “VeriGraph: API + Web”, or make api), then reload this page.
         </p>
       ) : null}
 
@@ -298,19 +298,20 @@ export function Uploads({ api }: { api: "checking" | "live" | "down" }) {
             </label>
             <p className="mono yours__usage">
               {used && limits ? `${used.documents} of ${limits.documents} documents · ${fmt(used.chars)} of ${fmt(limits.chars)} characters` : null}
-              {expires ? ` · kept until ${expires.toLocaleString("en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit" })}` : null}
+              {expires ? ` · kept until ${expires.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}` : null}
             </p>
           </div>
         </>
       ) : null}
 
       <div className="yours__privacy">
-        <h3>Private, and temporary</h3>
+        <h3>Where your documents go</h3>
         <p>
-          Only this browser can reach your workspace: it holds a random key, and the server stores only a hash of it. Emails, phone numbers, card
-          numbers, ID numbers and API keys are redacted before anything is stored or shown to a model, and text that tries to give the model
-          instructions is quarantined at question time. Documents are deleted a day after you last use them, and sooner if the free server restarts.
-          This is a public demo, so don&apos;t upload anything confidential.
+          They stay on your machine: the local API stores them under <code>backend/data/index</code>, after redacting emails, phone numbers, card
+          numbers, ID numbers and API keys, and text that tries to give a model instructions is quarantined at question time. Only this browser can
+          reach the workspace (it holds a random key; the API keeps only a hash). In the default offline mode nothing leaves the machine; if you add a
+          cloud model key, the passages being read are sent to that provider. Unused workspaces are deleted after{" "}
+          {info ? (info.ttl_hours % 24 === 0 ? `${info.ttl_hours / 24} days` : `${info.ttl_hours} hours`) : "30 days"}.
         </p>
         {ws.id ? (
           confirmDelete ? (

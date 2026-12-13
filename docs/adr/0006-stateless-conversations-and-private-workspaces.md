@@ -1,6 +1,6 @@
 # ADR 0006 — Stateless follow-ups and browser-held private workspaces
 
-**Status:** accepted · 2026-12-13
+**Status:** accepted · 2026-12-13 · amended 2026-12-13: the project became local-first; the decision stands (no session store, no accounts), and the defaults for TTL and limits were raised for a single local user
 
 ## Context
 A one-question console can't follow up ("and who designed it?") and can't answer from the

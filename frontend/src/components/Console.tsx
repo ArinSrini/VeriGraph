@@ -132,7 +132,7 @@ export function Console() {
     el.style.height = `${Math.min(160, el.scrollHeight)}px`;
   }, [text]);
 
-  // health: the free Space sleeps; poll until it wakes, then load the live graph
+  // health: poll until the API answers (it may still be starting, or not running at all)
   useEffect(() => {
     const ctl = new AbortController();
     let tries = 0;
@@ -205,7 +205,7 @@ export function Console() {
         }
         pending.current = null;
         dispatch({ kind: "start", question, mode: useMode });
-        dispatch({ kind: "fail", message: "The live API is asleep, and there's no recording of this question. Try one of the four route requests, or come back in a minute." });
+        dispatch({ kind: "fail", message: "The API isn't running, and there's no recording of this question. Start the API (Run and Debug → “VeriGraph: API + Web”, or make api), or try one of the four route requests." });
         return;
       }
       const ctl = new AbortController();
@@ -224,7 +224,7 @@ export function Console() {
           forgetWorkspace();
           dispatch({
             kind: "fail",
-            message: "Your private workspace has expired (it is kept for a day, or until the free server restarts). Questions go to the demo corpus again; upload your documents once more on the Documents page.",
+            message: "Your private workspace is no longer on this API (it expired, or the index folder was cleared). Questions go to the demo corpus again; upload your documents once more on the Documents page.",
           });
           return;
         }
@@ -337,7 +337,7 @@ export function Console() {
         ? "API offline · replays"
         : LOCAL_API
           ? "waiting for the local API"
-          : "waking the API";
+          : "connecting to the API";
 
 
 
@@ -622,10 +622,10 @@ function Wake({ backend }: { backend: Backend }) {
   }
   return (
     <div className="wake" style={{ marginBottom: 28 }}>
-      <span className="plate plate--caution">{backend === "checking" ? "Checking the interlocking" : "The interlocking is warming up"}</span>
+      <span className="plate plate--caution">{backend === "checking" ? "Checking the interlocking" : "Waiting for the API"}</span>
       <p style={{ margin: 0, color: "var(--text-soft)" }}>
-        The API runs on a free Hugging Face Space, which sleeps when nobody is using it. Waking it loads the NLI model and rebuilds the graph from the
-        corpus; that usually takes under a minute. Meanwhile, the route requests below play recorded runs.
+        This page is asking <code>{API_URL}/readyz</code> every 3 seconds and has no answer yet. Check that the API is running and that
+        NEXT_PUBLIC_API_URL points at it. Meanwhile, the route requests below play recorded runs.
       </p>
     </div>
   );

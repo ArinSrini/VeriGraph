@@ -8,7 +8,7 @@ ML := VG_EMBEDDER=sentence-transformers VG_VERIFIER=cross-encoder VG_INDEX_DIR=/
 CLOUD := VG_MODE=cloud VG_INDEX_DIR=/tmp/verigraph-cloud
 ENVFOR = $(if $(filter ml,$(PROFILE)),$(ML),$(if $(filter cloud,$(PROFILE)),$(CLOUD),$(OFFLINE)))
 
-.PHONY: help install install-ml dev api web test lint typecheck eval gate replays up run-local up-enterprise up-observability down deploy-free clean
+.PHONY: help install install-ml dev api web test lint typecheck eval gate replays up run-local up-enterprise up-observability down clean
 
 help: ## list targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[1m%-18s\033[0m %s\n",$$1,$$2}'
@@ -67,9 +67,6 @@ up-observability: ## docker compose + Arize Phoenix for OTel traces (http://loca
 
 down: ## stop everything
 	docker compose --profile local --profile enterprise --profile observability down
-
-deploy-free: ## push the API to a Hugging Face Space (needs HF_TOKEN, HF_SPACE=user/space)
-	./deploy/hf-space/push.sh
 
 clean:
 	rm -rf $(VENV) frontend/node_modules frontend/.next backend/data/index /tmp/verigraph-*

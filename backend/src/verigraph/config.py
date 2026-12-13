@@ -54,14 +54,15 @@ class Settings(BaseSettings):
     max_question_chars: int = 600
     max_upload_bytes: int = 2_000_000
 
-    # -- private workspaces: anyone can upload documents into a browser-scoped sandbox ---------
+    # -- private workspaces: upload documents from the browser, no API key needed -------------
+    # Defaults suit one person running VeriGraph locally; tighten them if you ever expose it.
     workspaces_enabled: bool = True
-    workspace_ttl_hours: int = 24  # idle time before a workspace and its documents are deleted
-    workspace_max_count: int = 200  # least recently used are evicted beyond this
-    workspace_max_docs: int = 10
-    workspace_max_doc_chars: int = 120_000  # ~30k tokens: bounds extraction cost per upload
-    workspace_max_chars: int = 400_000
-    workspace_uploads_per_hour: int = 30
+    workspace_ttl_hours: int = 720  # 30 days idle before a workspace and its documents go
+    workspace_max_count: int = 50  # least recently used are deleted beyond this
+    workspace_max_docs: int = 25
+    workspace_max_doc_chars: int = 300_000  # ~75k tokens: bounds extraction work per upload
+    workspace_max_chars: int = 1_500_000
+    workspace_uploads_per_hour: int = 120
     history_turns: int = 4  # earlier turns a follow-up may draw on
 
     # -- LLM providers (OpenAI-compatible endpoints) ------------------------------------------

@@ -1,6 +1,6 @@
 """Record real pipeline runs (every SSE event with its timestamp) for the frontend's replay mode.
 
-The live demo streams from the API. When the free Space is asleep or unreachable, the UI can
+The console streams from the API. When the API isn't running or can't be reached, the UI can
 play one of these recordings instead — labelled "replay of a recorded run", never passed off as live.
 
     python scripts/record_replays.py ../frontend/src/data
@@ -19,9 +19,21 @@ from verigraph.domain.models import QueryRequest
 from verigraph.platform import build_platform
 
 RUNS = [
-    ("flagship", "Which consensus algorithm does the datastore behind Kubernetes use, and who designed it?", False),
-    ("chaos", "Which consensus algorithm does the datastore behind Kubernetes use, and who designed it?", True),
-    ("kafka", "What replaced ZooKeeper in Kafka, and which consensus algorithm is it based on?", False),
+    (
+        "flagship",
+        "Which consensus algorithm does the datastore behind Kubernetes use, and who designed it?",
+        False,
+    ),
+    (
+        "chaos",
+        "Which consensus algorithm does the datastore behind Kubernetes use, and who designed it?",
+        True,
+    ),
+    (
+        "kafka",
+        "What replaced ZooKeeper in Kafka, and which consensus algorithm is it based on?",
+        False,
+    ),
     ("refusal", "Who won the 2022 FIFA World Cup?", False),
 ]
 
@@ -42,11 +54,15 @@ async def main(out: Path) -> None:
     (out / "replays.json").write_text(json.dumps(replays, default=str))
     (out / "graph.json").write_text(json.dumps(graph))
     corpus = p.kb("public")
-    (out / "corpus.json").write_text(json.dumps({
-        "stats": await corpus.stats(),
-        "documents": [d.model_dump(mode="json") for d in corpus.documents.values()],
-        "merges": [m.model_dump() for m in corpus.merges],
-    }))
+    (out / "corpus.json").write_text(
+        json.dumps(
+            {
+                "stats": await corpus.stats(),
+                "documents": [d.model_dump(mode="json") for d in corpus.documents.values()],
+                "merges": [m.model_dump() for m in corpus.merges],
+            }
+        )
+    )
     await p.stop()
     print(f"wrote {len(replays)} replays, {len(graph['nodes'])} graph nodes to {out}")
 

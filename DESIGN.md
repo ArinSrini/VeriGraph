@@ -43,7 +43,7 @@ proofreader's marks and a "pass for press" stamp. Rejected: it explains editing,
 
 ## World
 - **Archetype**: C, answer engine (+ E console for the trace and evals; + B: the product UI *is*
-  the hero) · **Platform**: web (Next.js on Vercel, FastAPI on Hugging Face Spaces)
+  the hero) · **Platform**: web, run locally (Next.js console, FastAPI service)
 - **Dials**: Ambition 4 · Density 4 · Motion 2 · Colour 2 · Type voice 3 · Material flat enamel + engraved plates + tactile push buttons
 - **Scenes**: *Enamel* (light-first) and *Night turn* (dark twin). Reviewers read this at a desk in
   daylight; the night panel exists because a lit route is most legible in the dark.
@@ -93,7 +93,7 @@ stroke set at 1.5 px for UI glyphs; the aspect glyph is our own.
 |---|---|---|---|---|---|---|
 | 1 | Console `/` | world | ask, watch it proven | proof sheet + mimic panel + train graph | live run | route setting |
 | 2 | Empty console | world | four real route requests | starters as plates, unlit panel | idle | — |
-| 3 | Wake screen | world | the box is warming up | real pipeline stage names + health poll | cold start | — |
+| 3 | Waiting screen | world | the box is not yet switched in | health poll + how to start the API | API not running | — |
 | 4 | Inspection `/evals` | utility+ | proof the pipeline beats baselines | ablation table, SLA gate, case list | last CI run | — |
 | 5 | Corpus `/corpus` | utility | what it knows, and what it merged | documents, entity merges, ingest | idempotent ingest | — |
 

@@ -1,5 +1,5 @@
-"""Graph stores. ``NetworkXGraphStore`` (in-process, JSON-snapshotted) is the default and what
-the free Hugging Face Space runs; ``Neo4jGraphStore`` is the enterprise profile (AuraDB Free or
+"""Graph stores. ``NetworkXGraphStore`` (in-process, JSON-snapshotted) is the default, used by
+the local profile; ``Neo4jGraphStore`` is the enterprise profile (AuraDB Free or
 the docker-compose Neo4j). Both implement the same async protocol and are covered by the same
 contract tests.
 """

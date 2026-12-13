@@ -138,7 +138,7 @@ def test_expired_workspaces_are_swept(tmp_path: Path) -> None:
         ws = _open(c)
         meta_file = next((tmp_path / "index" / "_workspaces").glob("*/meta.json"))
         meta = _json.loads(meta_file.read_text())
-        meta["last_used"] = time.time() - 48 * 3600
+        meta["last_used"] = time.time() - 31 * 24 * 3600
         meta_file.write_text(_json.dumps(meta))
         c.post("/v1/workspaces")  # opening another sweeps expired ones
         assert c.get("/v1/workspace", headers=ws).json()["code"] == "workspace_gone"

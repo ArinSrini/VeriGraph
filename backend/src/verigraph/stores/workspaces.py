@@ -8,9 +8,9 @@ their browser can reach.
   a copy of the demo corpus unless the user turns that off, plus up to N uploads.
 * Uploads are stored after PII redaction, so a rebuild (toggling the demo corpus, deleting a
   document) never needs the original file again.
-* Workspaces expire after ``workspace_ttl_hours`` without use; beyond ``workspace_max_count``
-  the least recently used go first. On a free host the disk itself is temporary, and the UI
-  says so.
+* Workspaces expire after ``workspace_ttl_hours`` without use (30 days by default); beyond
+  ``workspace_max_count`` the least recently used go first. Everything lives under
+  ``index_dir`` on the machine running the API.
 """
 
 from __future__ import annotations

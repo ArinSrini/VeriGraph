@@ -13,7 +13,7 @@ const PROFILES: { id: string; label: string; report: EvalReport; note: string }[
     id: "deberta",
     label: "DeBERTa NLI · bge-small",
     report: deberta as EvalReport,
-    note: "cross-encoder/nli-deberta-v3-small as verifier and judge, BAAI/bge-small-en-v1.5 embeddings, both on a 2-core CPU. This is the profile the Hugging Face Space runs.",
+    note: "cross-encoder/nli-deberta-v3-small as verifier and judge, BAAI/bge-small-en-v1.5 embeddings, both on a 2-core CPU. Run it yourself with make install-ml and the “API · real models” launch config.",
   },
   {
     id: "offline",
