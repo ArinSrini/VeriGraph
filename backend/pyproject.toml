@@ -36,7 +36,7 @@ dependencies = [
 # Real dense embeddings + the DeBERTa NLI cross-encoder (CPU is fine; ~1.2 GB with torch).
 ml = ["sentence-transformers>=3.0"]
 # External stores for the enterprise profile.
-neo4j = ["neo4j>=5.20"]
+neo4j = ["neo4j>=6.4.1"]
 qdrant = ["qdrant-client>=1.10"]
 # OTLP export to Phoenix / Jaeger / Tempo.
 otlp = ["opentelemetry-exporter-otlp-proto-http>=1.26"]
