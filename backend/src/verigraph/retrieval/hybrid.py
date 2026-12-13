@@ -40,11 +40,14 @@ class HybridRetriever:
         self.rrf_k = rrf_k
         self._index_version = -1
         self._names: list[tuple[re.Pattern[str], str, str]] = []
+        self._types: dict[str, str] = {}
 
     async def _entity_index(self) -> list[tuple[re.Pattern[str], str, str]]:
         if self._index_version != self.kb.version or not self._names:
             names = []
+            self._types = {}
             for e in await self.kb.graph.all_entities():
+                self._types[e.id] = e.type
                 for surface in {e.name, *e.aliases}:
                     if len(surface) >= 2 and not surface.isdigit():
                         names.append(
@@ -59,6 +62,19 @@ class HybridRetriever:
             self._names = sorted(names, key=lambda x: -len(x[2]))
             self._index_version = self.kb.version
         return self._names
+
+    def entity_type(self, eid: str) -> str:
+        return self._types.get(eid, "concept")
+
+    async def mentions(self, text: str) -> list[tuple[int, int, str, str]]:
+        """Exact entity mentions in ``text`` as (start, end, entity id, text as written), in
+        reading order. Longest names win overlaps, so "Apache Kafka" beats "Kafka"."""
+        found: list[tuple[int, int, str, str]] = []
+        for pat, eid, _surface in await self._entity_index():
+            for m in pat.finditer(text):
+                if not any(s < m.end() and m.start() < e for s, e, _, _ in found):
+                    found.append((m.start(), m.end(), eid, m.group(0)))
+        return sorted(found)
 
     async def link_entities(self, text: str) -> list[str]:
         found: list[str] = []

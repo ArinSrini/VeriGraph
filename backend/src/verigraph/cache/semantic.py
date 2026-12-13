@@ -38,6 +38,10 @@ class SemanticCache:
         self.hits = 0
         self.misses = 0
 
+    def drop(self, tenant: str) -> None:
+        """Forget a tenant's answers (its knowledge base was rebuilt or deleted)."""
+        self._store.pop(tenant, None)
+
     @staticmethod
     def _key(question: str, mode: Mode) -> str:
         return f"{mode.value}::{' '.join(question.casefold().split()).rstrip('?')}"

@@ -54,6 +54,16 @@ class Settings(BaseSettings):
     max_question_chars: int = 600
     max_upload_bytes: int = 2_000_000
 
+    # -- private workspaces: anyone can upload documents into a browser-scoped sandbox ---------
+    workspaces_enabled: bool = True
+    workspace_ttl_hours: int = 24  # idle time before a workspace and its documents are deleted
+    workspace_max_count: int = 200  # least recently used are evicted beyond this
+    workspace_max_docs: int = 10
+    workspace_max_doc_chars: int = 120_000  # ~30k tokens: bounds extraction cost per upload
+    workspace_max_chars: int = 400_000
+    workspace_uploads_per_hour: int = 30
+    history_turns: int = 4  # earlier turns a follow-up may draw on
+
     # -- LLM providers (OpenAI-compatible endpoints) ------------------------------------------
     groq_api_key: SecretStr = SecretStr("")
     groq_base_url: str = "https://api.groq.com/openai/v1"
@@ -72,6 +82,7 @@ class Settings(BaseSettings):
     # often (Groq retired llama-3.3-70b-versatile for free tiers on 2026-08-16): override here.
     route_planner: str = ""
     route_healer: str = ""
+    route_rewriter: str = ""
     route_extractor: str = ""
     route_synthesizer: str = ""
     llm_timeout_s: float = 30.0

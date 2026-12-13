@@ -203,6 +203,31 @@ def synthesize_extractive(
     mentions = [{eid for eid, ps in pats.items() if any(p.search(t) for p in ps)} for t, _ in cands]
     linked_set = set(linked or [])
 
+    def _all_words(text: str) -> list[str]:  # every word, normalised like _strict_terms
+        return [
+            w[:-1] if w.endswith("s") and not w.endswith("ss") and len(w) > 3 else w
+            for w in words(text.replace("'s ", " "))
+        ]
+
+    seqs = [_all_words(t) for t, _ in cands]
+
+    def tight(i: int) -> float:
+        """1 when the question's terms sit together in the sentence ("Raft was designed by"),
+        not merely both present ("ZAB … designed for ZooKeeper; it is not Raft")."""
+        hits = [(k, w) for k, w in enumerate(seqs[i]) if w in key]
+        want = {w for _, w in hits}
+        if len(want) < 2:
+            return 0.0
+        span = len(seqs[i])
+        for a in range(len(hits)):  # smallest window holding every matched term
+            got: set[str] = set()
+            for b in range(a, len(hits)):
+                got.add(hits[b][1])
+                if got == want:
+                    span = min(span, hits[b][0] - hits[a][0] + 1)
+                    break
+        return 1.0 if span <= len(want) + 1 else 0.0
+
     def coverage(idx: tuple[int, ...]) -> float:
         cov: set[str] = set()
         for i in idx:
@@ -219,6 +244,7 @@ def synthesize_extractive(
         return (
             coverage(idx)
             + 0.6 * density
+            + 0.5 * max(tight(i) for i in idx)
             + 0.35 * hops
             + 0.5 * starts_on_question
             - 0.12 * len(idx)
@@ -292,6 +318,9 @@ class OfflineProvider:
             }
         elif request.stage == "extractor":
             data = self._extractor.extract_sync(ctx["text"], ctx.get("gazetteer")).model_dump()
+        elif request.stage == "rewriter":
+            # the rule-based rewrite was computed from the knowledge graph before the call
+            data = {"question": ctx.get("heuristic") or ctx.get("question", "")}
         else:
             data = {}
         text = json.dumps(data)

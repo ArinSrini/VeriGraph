@@ -6,6 +6,7 @@
     healer       rewrite a struck claim as a query    (same as planner: reasoning-heavy)
     extractor    triplets as JSON, at ingest volume   groq qwen3.8-27b → groq gpt-oss-20b → gemini 3.5 flash-lite
     synthesizer  cited claims, on the live path       groq gpt-oss-120b → gemini 3.8 flash → openrouter deepseek-v4-flash:free
+    rewriter     follow-up → standalone question      groq gpt-oss-20b → gemini 3.5 flash-lite → openrouter deepseek-v4-flash:free
     (verifier)   NLI entailment                       local DeBERTa-v3 cross-encoder: no API at all
 
 Every chain ends with the offline extractive model, so a request never fails for lack of a key.
@@ -28,7 +29,7 @@ from verigraph.logging import get_logger
 
 log = get_logger(__name__)
 
-STAGES = ("planner", "healer", "extractor", "synthesizer")
+STAGES = ("planner", "healer", "extractor", "synthesizer", "rewriter")
 OFFLINE = ("offline", "extractive-v1")
 
 
@@ -60,6 +61,12 @@ CLOUD_DEFAULTS: dict[str, list[tuple[str, str]]] = {
     ],
 }
 CLOUD_DEFAULTS["healer"] = CLOUD_DEFAULTS["planner"]
+# a short, latency-sensitive rewrite on every follow-up: the fastest models first
+CLOUD_DEFAULTS["rewriter"] = [
+    ("groq", "openai/gpt-oss-20b"),
+    ("gemini", "gemini-3.5-flash-lite"),
+    ("openrouter", "deepseek/deepseek-v4-flash:free"),
+]
 
 
 def parse_route(spec: str) -> list[Target]:

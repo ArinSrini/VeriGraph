@@ -10,7 +10,12 @@ Routes (all JSON unless noted; errors are RFC 9457 ``application/problem+json``)
     GET  /v1/graph                the tenant's knowledge graph (top-N nodes by degree)
     GET  /v1/graph/entity/{id}    one entity with its chunks
     GET  /v1/corpus               documents, chunk counts and entity-resolution merges
-    POST /v1/ingest               add a document (JSON or multipart file); needs an API key
+    POST /v1/ingest               add a document (JSON or multipart file); an API key or a workspace
+    DELETE /v1/documents/{id}     remove a document (a workspace may remove only its own uploads)
+    POST /v1/workspaces           open a private workspace → its id (send it back as X-Workspace)
+    GET  /v1/workspace            the workspace's uploads, limits and expiry
+    PATCH /v1/workspace           {"include_demo": bool}: answer from the demo corpus too, or not
+    DELETE /v1/workspace          delete the workspace and everything in it
     GET  /v1/evals/latest         the latest evaluation report (written by CI)
     GET  /metrics                 Prometheus exposition
 """
@@ -29,6 +34,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse, Response
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
+from pydantic import BaseModel
 from sse_starlette.sse import EventSourceResponse
 from structlog.contextvars import bind_contextvars, clear_contextvars
 
@@ -43,6 +49,10 @@ from verigraph.platform import Platform, build_platform
 from verigraph.telemetry.tracing import configure_tracing
 
 log = get_logger(__name__)
+
+
+class WorkspaceSettings(BaseModel):
+    include_demo: bool
 
 
 def problem(
@@ -93,8 +103,8 @@ def create_app(settings: Settings | None = None, platform: Platform | None = Non
         allow_origins=settings.cors_origins,
         allow_origin_regex=settings.cors_origin_regex or None,
         allow_credentials=False,
-        allow_methods=["GET", "POST"],
-        allow_headers=["content-type", "x-api-key", "authorization", "x-request-id"],
+        allow_methods=["GET", "POST", "PATCH", "DELETE"],
+        allow_headers=["content-type", "x-api-key", "authorization", "x-request-id", "x-workspace"],
         expose_headers=["x-request-id", "retry-after"],
     )
 
@@ -215,12 +225,13 @@ def create_app(settings: Settings | None = None, platform: Platform | None = Non
     @app.get("/v1/graph")
     async def graph(request: Request, limit: int = 300) -> dict[str, Any]:
         p = gate.authenticate(request)
-        return await P(request).kb(p.tenant).graph.export(min(max(limit, 10), 1000))
+        kb = await P(request).ready_kb(p.tenant)
+        return await kb.graph.export(min(max(limit, 10), 1000))
 
     @app.get("/v1/graph/entity/{entity_id}")
     async def entity(entity_id: str, request: Request) -> dict[str, Any]:
         p = gate.authenticate(request)
-        kb = P(request).kb(p.tenant)
+        kb = await P(request).ready_kb(p.tenant)
         e = await kb.graph.get(entity_id)
         if e is None:
             raise NotFound(f"no entity {entity_id!r}")
@@ -231,7 +242,7 @@ def create_app(settings: Settings | None = None, platform: Platform | None = Non
     @app.get("/v1/corpus")
     async def corpus(request: Request) -> dict[str, Any]:
         p = gate.authenticate(request)
-        kb = P(request).kb(p.tenant)
+        kb = await P(request).ready_kb(p.tenant)
         return {
             "stats": await kb.stats(),
             "documents": sorted(
@@ -246,7 +257,7 @@ def create_app(settings: Settings | None = None, platform: Platform | None = Non
         request: Request, file: UploadFile | None = File(default=None)
     ) -> IngestReport:
         p = gate.authenticate(request, write=True)
-        gate.throttle(p, cost=3)
+        gate.throttle_upload(p)
         if file is not None:
             data = await file.read(settings.max_upload_bytes + 1)
             if len(data) > settings.max_upload_bytes:
@@ -260,6 +271,43 @@ def create_app(settings: Settings | None = None, platform: Platform | None = Non
             except Exception as e:
                 raise ValidationFailed("send a JSON DocumentIn or a multipart 'file'") from e
         return await P(request).ingest(p.tenant, doc)
+
+    @app.delete("/v1/documents/{doc_id}", status_code=204)
+    async def remove_document(doc_id: str, request: Request) -> Response:
+        p = gate.authenticate(request, write=True)
+        gate.throttle(p)
+        await P(request).remove_document(p.tenant, doc_id)
+        return Response(status_code=204)
+
+    # ---------------------------------------------------------------------------------- workspaces
+    @app.post("/v1/workspaces", status_code=201)
+    async def create_workspace(request: Request) -> dict[str, Any]:
+        if not settings.workspaces_enabled:
+            raise NotFound("private workspaces are turned off on this deployment")
+        host = request.client.host if request.client else "unknown"
+        gate.throttle(gate.authenticate_anonymous(host), cost=3)
+        ws_id, info = await P(request).create_workspace()
+        return {"workspace_id": ws_id, **info}
+
+    @app.get("/v1/workspace")
+    async def get_workspace(request: Request) -> dict[str, Any]:
+        p = gate.authenticate(request)
+        gate.require_workspace(p)
+        return await P(request).workspace_info(p.tenant)
+
+    @app.patch("/v1/workspace")
+    async def patch_workspace(body: WorkspaceSettings, request: Request) -> dict[str, Any]:
+        p = gate.authenticate(request, write=True)
+        gate.require_workspace(p)
+        gate.throttle(p, cost=2)
+        return await P(request).set_include_demo(p.tenant, body.include_demo)
+
+    @app.delete("/v1/workspace", status_code=204)
+    async def delete_workspace(request: Request) -> Response:
+        p = gate.authenticate(request, write=True)
+        gate.require_workspace(p)
+        await P(request).delete_workspace(p.tenant)
+        return Response(status_code=204)
 
     # ---------------------------------------------------------------------------------- evals
     @app.get("/v1/evals/latest")

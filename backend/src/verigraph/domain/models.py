@@ -128,8 +128,28 @@ class Mode(StrEnum):
     VECTOR_RAG = "vector_rag"  # dense + sparse only, no verification (baseline)
 
 
+class Turn(BaseModel):
+    """One earlier exchange of a conversation, sent back by the client with a follow-up.
+
+    The server keeps no conversation state: the browser owns the history and sends the last few
+    turns, so a follow-up works on any replica and survives a free host going to sleep."""
+
+    question: str = Field(min_length=1, max_length=2000)
+    answer: str = Field(default="", max_length=4000)
+
+    @field_validator("question", "answer")
+    @classmethod
+    def _squash(cls, v: str) -> str:
+        return " ".join(v.split())
+
+
 class QueryRequest(BaseModel):
     question: str = Field(min_length=3, max_length=2000)
+    history: list[Turn] = Field(
+        default_factory=list,
+        max_length=12,
+        description="Earlier turns of this conversation, oldest first. Only the last few are used.",
+    )
     mode: Mode = Mode.VERIGRAPH
     chaos: bool = Field(
         default=False,
@@ -249,7 +269,9 @@ class Answer(BaseModel):
     run_id: str
     headcode: str
     tenant: str
-    question: str
+    question: str  # the question that was answered (a follow-up's standalone rewrite)
+    asked: str = ""  # what the user typed, when it differs from ``question``
+    rewrite_method: str = ""  # model or rule that resolved the follow-up
     mode: Mode
     status: Literal["proven", "partial", "refused", "unverified"]
     claims: list[Claim]

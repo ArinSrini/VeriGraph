@@ -37,6 +37,16 @@ class NotFound(VeriGraphError):
     status, code = 404, "not_found"
 
 
+class WorkspaceGone(VeriGraphError):
+    """The browser's private workspace expired or the server restarted without it."""
+
+    status, code = 404, "workspace_gone"
+
+
+class QuotaExceeded(VeriGraphError):
+    status, code = 413, "quota_exceeded"
+
+
 class ProviderError(VeriGraphError):
     """A single LLM provider failed (timeout, 5xx, rate limit, malformed output)."""
 

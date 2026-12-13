@@ -221,6 +221,17 @@ class IngestionPipeline:
         )
         return report
 
+    async def remove(self, doc_id: str) -> bool:
+        """Delete a document's chunks, vectors and graph contributions; snapshot the result."""
+        async with self.kb.lock:
+            if doc_id not in self.kb.documents:
+                return False
+            await self._remove(doc_id)
+            self.kb.version += 1
+            self.kb.save()
+        log.info("ingest.removed", doc_id=doc_id)
+        return True
+
     async def _remove(self, doc_id: str) -> None:
         kb = self.kb
         old = [cid for cid, c in kb.chunks.items() if c.doc_id == doc_id]

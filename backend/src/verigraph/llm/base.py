@@ -16,7 +16,7 @@ class Message:
 
 @dataclass(slots=True)
 class LLMRequest:
-    stage: str  # planner | synthesizer | extractor | healer — used for routing, telemetry, offline behaviour
+    stage: str  # planner | synthesizer | extractor | healer | rewriter — used for routing, telemetry, offline behaviour
     messages: list[Message]
     json_schema: dict[str, Any] | None = None  # ask for structured JSON output
     temperature: float = 0.0
