@@ -1,5 +1,27 @@
 version: 2
+# One grouped pull request per ecosystem per month instead of one per package.
 updates:
-  - { package-ecosystem: pip, directory: /backend, schedule: { interval: weekly } }
-  - { package-ecosystem: npm, directory: /frontend, schedule: { interval: weekly } }
-  - { package-ecosystem: github-actions, directory: /, schedule: { interval: monthly } }
+  - package-ecosystem: pip
+    directory: /backend
+    schedule: { interval: monthly }
+    groups:
+      python: { patterns: ["*"] }
+
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule: { interval: monthly }
+    groups:
+      frontend: { patterns: ["*"] }
+    ignore:
+      # typescript-eslint and eslint-config-next support TypeScript < 6.1 only; revisit when they move
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+      # types track the oldest Node we support (20.9), not the newest Node release
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    groups:
+      actions: { patterns: ["*"] }

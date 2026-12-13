@@ -11,21 +11,21 @@ requires-python = ">=3.11"
 license = { text = "MIT" }
 authors = [{ name = "Arindham Srinivasan" }]
 dependencies = [
-  "fastapi>=0.115",
+  "fastapi>=0.166.0",
   "uvicorn[standard]>=0.30",
   "sse-starlette>=2.1",
   "pydantic>=2.8",
   "pydantic-settings>=2.4",
   "httpx>=0.27",
-  "structlog>=24.1",
+  "structlog>=26.1.0",
   "numpy>=1.26",
   "networkx>=3.3",
   "rapidfuzz>=3.9",
   "pypdf>=4.3",
   "python-multipart>=0.0.9",
   "langgraph>=1.0",
-  "langgraph-checkpoint-sqlite>=2.0",
-  "aiosqlite>=0.20",
+  "langgraph-checkpoint-sqlite>=3.1.3",
+  "aiosqlite>=0.22.1",
   "typer>=0.12",
   "prometheus-client>=0.20",
   "opentelemetry-api>=1.26",
@@ -36,10 +36,10 @@ dependencies = [
 # Real dense embeddings + the DeBERTa NLI cross-encoder (CPU is fine; ~1.2 GB with torch).
 ml = ["sentence-transformers>=3.0"]
 # External stores for the enterprise profile.
-neo4j = ["neo4j>=5.20"]
+neo4j = ["neo4j>=6.4.1"]
 qdrant = ["qdrant-client>=1.10"]
 # OTLP export to Phoenix / Jaeger / Tempo.
-otlp = ["opentelemetry-exporter-otlp-proto-http>=1.26"]
+otlp = ["opentelemetry-exporter-otlp-proto-http>=1.46.1"]
 # PII detection with Microsoft Presidio on top of the built-in regex layer.
 presidio = ["presidio-analyzer>=2.2"]
 dev = [
