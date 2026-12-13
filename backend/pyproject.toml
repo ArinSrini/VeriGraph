@@ -39,7 +39,7 @@ ml = ["sentence-transformers>=3.0"]
 neo4j = ["neo4j>=5.20"]
 qdrant = ["qdrant-client>=1.10"]
 # OTLP export to Phoenix / Jaeger / Tempo.
-otlp = ["opentelemetry-exporter-otlp-proto-http>=1.26"]
+otlp = ["opentelemetry-exporter-otlp-proto-http>=1.46.1"]
 # PII detection with Microsoft Presidio on top of the built-in regex layer.
 presidio = ["presidio-analyzer>=2.2"]
 dev = [
