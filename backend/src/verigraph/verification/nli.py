@@ -165,39 +165,65 @@ def build_nli(settings: Settings) -> NLIModel:
 
 
 class ClaimVerifier:
-    """Scores each claim against its cited chunks first, then the rest of the evidence."""
+    """Scores each claim against the best *sentence windows* of the evidence.
+
+    NLI models are trained on sentence-level premises; given a whole paragraph they drift to
+    "neutral" even for a verbatim sentence. So each chunk is cut into single sentences and adjacent
+    pairs (a pair keeps "It was designed by…" next to its subject), the windows are ranked by lexical
+    overlap with the claim (cited chunks first), and only the top few are scored. Contradiction is
+    only counted from windows that are about the same thing (≥ 50 % term overlap): an unrelated
+    passage "contradicting" a claim is noise, not evidence.
+    """
 
     def __init__(
         self,
         nli: NLIModel,
         entail_threshold: float = 0.85,
         contradict_threshold: float = 0.5,
-        max_premises: int = 6,
+        windows_per_claim: int = 4,
     ) -> None:
         self.nli = nli
         self.tau = entail_threshold
         self.tau_c = contradict_threshold
-        self.max_premises = max_premises
+        self.k = windows_per_claim
+
+    @staticmethod
+    def _windows(e: Evidence) -> list[str]:
+        sents = sentences(strip_markdown(e.text))
+        return sents + [" ".join(sents[i : i + 2]) for i in range(len(sents) - 1)]
 
     def verify(self, claims: list[Claim], evidence: list[Evidence]) -> list[Claim]:
-        by_id = {e.chunk_id: e for e in evidence}
-        plan: list[tuple[int, str]] = []
+        windows = [(e.chunk_id, w) for e in evidence for w in self._windows(e)]
+        win_terms = [set(content_terms(w)) for _, w in windows]
+        plan: list[tuple[int, str, float]] = []
         pairs: list[tuple[str, str]] = []
         for ci, c in enumerate(claims):
-            premises = [by_id[x] for x in c.citations if x in by_id]
-            premises += [e for e in evidence if e.chunk_id not in c.citations]
-            for e in premises[: self.max_premises]:
-                plan.append((ci, e.chunk_id))
-                pairs.append((e.text, c.text))
+            ct = set(content_terms(c.text))
+            if not ct:
+                continue
+            cited = set(c.citations)
+            ranked = sorted(
+                range(len(windows)),
+                key=lambda i: (
+                    len(ct & win_terms[i]) / len(ct) + (0.15 if windows[i][0] in cited else 0.0),
+                    -len(windows[i][1]),
+                ),
+                reverse=True,
+            )
+            for i in ranked[: self.k]:
+                overlap = len(ct & win_terms[i]) / len(ct)
+                plan.append((ci, windows[i][0], overlap))
+                pairs.append((windows[i][1], c.text))
         scores = self.nli.score(pairs)
         best: dict[int, tuple[float, float, str | None]] = {
             i: (0.0, 0.0, None) for i in range(len(claims))
         }
-        for (ci, cid), s in zip(plan, scores, strict=True):
+        for (ci, cid, overlap), sc in zip(plan, scores, strict=True):
             ent, con, bc = best[ci]
-            if s.entailment > ent:
-                ent, bc = s.entailment, cid
-            con = max(con, s.contradiction)
+            if sc.entailment > ent:
+                ent, bc = sc.entailment, cid
+            if overlap >= 0.5:
+                con = max(con, sc.contradiction)
             best[ci] = (ent, con, bc)
         out = []
         for i, c in enumerate(claims):
@@ -216,7 +242,9 @@ class ClaimVerifier:
                         "verdict": verdict,
                         "status": status,
                         "entailment": round(ent, 4),
-                        "contradiction": round(con, 4),
+                        "contradiction": round(con, 4)
+                        if ent < self.tau
+                        else round(min(con, 1 - ent), 4),
                         "best_chunk": bc,
                         "note": note,
                     }

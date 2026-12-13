@@ -13,10 +13,10 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import Field, SecretStr, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -38,7 +38,10 @@ class Settings(BaseSettings):
     preload_demo_corpus: bool = True
 
     # -- API / security -----------------------------------------------------------------------
-    cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:3000"])
+    # comma separated in the environment: VG_CORS_ORIGINS=https://a.app,https://b.app
+    cors_origins: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: ["http://localhost:3000"]
+    )
     # "key:tenant" pairs, comma separated. Keys are compared in constant time.
     api_keys: SecretStr = SecretStr("")
     public_tenant: str = "public"
